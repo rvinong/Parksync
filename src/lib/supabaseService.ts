@@ -102,6 +102,16 @@ export async function savePidConfig(input: { kp: number; ki: number; kd: number;
   return data
 }
 
+export async function queuePidConfig(input: { kp: number; ki: number; kd: number; targetRpm: number; controlMode: 'AUTO' | 'PID' | 'MANUAL'; manualPwm: number }) {
+  if (!supabase) throw new Error('Supabase is not configured.')
+  const payload = { kp: input.kp, ki: input.ki, kd: input.kd, target_rpm: input.targetRpm, control_mode: input.controlMode, manual_pwm: input.manualPwm }
+  const { data: config, error: configError } = await supabase.from('pid_config').insert(payload).select().single()
+  if (configError) throw configError
+  const { data: command, error: commandError } = await supabase.from('hardware_commands').insert({ command_type: 'SET_GAINS', payload, status: 'PENDING' }).select().single()
+  if (commandError) throw commandError
+  return { config, command }
+}
+
 export async function recordTelemetryBatch(points: TelemetryInsert[]) {
   if (!supabase || points.length === 0) return
   const { error } = await supabase.from('telemetry').insert(points)

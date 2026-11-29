@@ -6,8 +6,8 @@ import { subscribeToTelemetry } from '../lib/supabaseService'
 
 const fallback: TelemetryPoint = { timestamp: Date.now(), time: '—', target: 0, actual: 0, error: 0, pwm: 0, temperature: 0 }
 
-export function useTelemetry(mode: ControlMode, target: number, pwm: number, running: boolean) {
-  const demo = useDemoTelemetry(mode, target, pwm, running && !isHardwareMode)
+export function useTelemetry(mode: ControlMode, target: number, pwm: number, gains: { kp: number; ki: number; kd: number }, running: boolean) {
+  const demo = useDemoTelemetry(mode, target, pwm, gains, running && !isHardwareMode)
   const [hardwarePoints, setHardwarePoints] = useState<TelemetryPoint[]>([])
   useEffect(() => {
     if (!isSupabaseConfigured || !isHardwareMode) return

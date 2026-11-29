@@ -1,32 +1,41 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ControlMode, TelemetryPoint } from '../types'
 
-export function useDemoTelemetry(mode: ControlMode, target: number, pwm: number, running = true) {
+const MIN_RPM = 500
+const MAX_RPM = 4000
+const MAX_PWM = 255
+const SAMPLE_MS = 250
+
+function clamp(value: number, min: number, max: number) { return Math.min(max, Math.max(min, value)) }
+function autoTargetForTemperature(temperature: number) { if (temperature < 28) return 1200; if (temperature < 32) return 2500; if (temperature < 35) return 3000; return 3500 }
+
+export function useDemoTelemetry(mode: ControlMode, target: number, pwm: number, gains: { kp: number; ki: number; kd: number }, running = true) {
   const actualRef = useRef(2380)
-  const tempRef = useRef(29.4)
+  const pwmRef = useRef(150)
+  const integralRef = useRef(0)
+  const previousErrorRef = useRef(0)
+  const temperatureRef = useRef(29.4)
   const [points, setPoints] = useState<TelemetryPoint[]>(() => {
     const now = Date.now()
-    return Array.from({ length: 28 }, (_, i) => {
-      const actual = Math.round(2180 + i * 7 + Math.sin(i / 2) * 42)
-      return { timestamp: now - (27 - i) * 1000, time: new Date(now - (27 - i) * 1000).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: i < 10 ? 2200 : target, actual, error: (i < 10 ? 2200 : target) - actual, pwm: Math.round(160 + i * 0.7), temperature: 29.1 + Math.sin(i / 5) * 0.2 }
-    })
+    return Array.from({ length: 28 }, (_, i) => { const actual = Math.round(2180 + i * 7 + Math.sin(i / 2) * 42); const setpoint = i < 10 ? 2200 : target; return { timestamp: now - (27 - i) * 1000, time: new Date(now - (27 - i) * 1000).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: setpoint, actual, error: setpoint - actual, pwm: Math.round(160 + i * 0.7), temperature: 29.1 + Math.sin(i / 5) * 0.2 } })
   })
-
   useEffect(() => {
     if (!running) return
     const id = window.setInterval(() => {
-      const desired = mode === 'MANUAL' ? Math.round(pwm * 16) : target
-      const inertia = mode === 'MANUAL' ? 0.11 : 0.22
-      const disturbance = Math.sin(Date.now() / 3200) * 16
-      actualRef.current += (desired - actualRef.current) * inertia + disturbance * 0.04
-      tempRef.current += (29.4 + Math.sin(Date.now() / 7000) * 0.7 - tempRef.current) * 0.08
-      const actual = Math.max(0, Math.round(actualRef.current))
-      const point: TelemetryPoint = { timestamp: Date.now(), time: new Date().toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: desired, actual, error: desired - actual, pwm: Math.round(mode === 'MANUAL' ? pwm : Math.min(255, Math.max(0, 150 + (desired - actual) * 0.035))), temperature: Number(tempRef.current.toFixed(1)) }
-      setPoints(current => [...current.slice(-59), point])
-    }, 700)
+      const dt = SAMPLE_MS / 1000
+      temperatureRef.current += (29.4 + Math.sin(Date.now() / 7000) * 0.7 - temperatureRef.current) * 0.08
+      const temperature = Number(temperatureRef.current.toFixed(1))
+      const autoTarget = autoTargetForTemperature(temperature)
+      const setpoint = mode === 'AUTO' ? autoTarget : mode === 'PID' ? clamp(target, MIN_RPM, MAX_RPM) : Math.round(clamp(pwm, 0, MAX_PWM) / MAX_PWM * MAX_RPM)
+      const error = setpoint - actualRef.current
+      if (mode === 'MANUAL') { integralRef.current = 0; previousErrorRef.current = error; pwmRef.current = clamp(pwm, 0, MAX_PWM) } else { integralRef.current = clamp(integralRef.current + error * dt, -4500, 4500); const derivative = (error - previousErrorRef.current) / dt; const correction = gains.kp * error + gains.ki * integralRef.current + gains.kd * derivative; pwmRef.current = clamp(pwmRef.current + correction * 0.035, 0, MAX_PWM); previousErrorRef.current = error }
+      const rpmFromPwm = pwmRef.current / MAX_PWM * MAX_RPM
+      actualRef.current += (rpmFromPwm - actualRef.current) * (mode === 'MANUAL' ? 0.16 : 0.22) + Math.sin(Date.now() / 3200) * 0.56
+      const actual = Math.round(clamp(actualRef.current, 0, MAX_RPM))
+      setPoints(current => [...current.slice(-59), { timestamp: Date.now(), time: new Date().toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: setpoint, actual, error: Math.round(setpoint - actual), pwm: Math.round(pwmRef.current), temperature }])
+    }, SAMPLE_MS)
     return () => window.clearInterval(id)
-  }, [mode, target, pwm, running])
-
+  }, [gains, mode, pwm, running, target])
   const latest = useMemo(() => points[points.length - 1], [points])
   return { points, latest }
 }
