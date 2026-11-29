@@ -1,11 +1,11 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined
-const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
+const publishableKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? import.meta.env.VITE_SUPABASE_ANON_KEY) as string | undefined
 
-export const isSupabaseConfigured = Boolean(url && anonKey)
+export const isSupabaseConfigured = Boolean(url && publishableKey)
 export const isHardwareMode = (import.meta.env.VITE_PARKSYNC_MODE as string | undefined) === 'hardware'
-export const supabase: SupabaseClient | null = isSupabaseConfigured ? createClient(url!, anonKey!, {
+export const supabase: SupabaseClient | null = isSupabaseConfigured ? createClient(url!, publishableKey!, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
   realtime: { params: { eventsPerSecond: 10 } },
 }) : null
