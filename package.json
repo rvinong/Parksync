@@ -9,8 +9,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.8.2",
     "@supabase/supabase-js": "^2.119.2",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "latest",
@@ -18,13 +16,11 @@
     "react": "latest",
     "react-dom": "latest",
     "recharts": "latest",
-    "three": "^0.187.0",
     "vite": "latest"
   },
   "devDependencies": {
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "@types/three": "^0.187.0",
     "typescript": "latest"
   }
 }
