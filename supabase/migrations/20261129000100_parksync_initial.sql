@@ -41,8 +41,8 @@ create table public.reservations (
   end_time timestamptz not null,
   reservation_window tstzrange generated always as (tstzrange(start_time, end_time, '[)')) stored,
   status public.reservation_status not null default 'PENDING',
-  qr_token_hash text not null default encode(digest(gen_random_uuid()::text, 'sha256'), 'hex'),
-  pin_hash text not null default encode(digest(gen_random_uuid()::text, 'sha256'), 'hex'),
+  qr_token_hash text not null default encode(extensions.digest(convert_to(gen_random_uuid()::text, 'UTF8'), 'sha256'), 'hex'),
+  pin_hash text not null default encode(extensions.digest(convert_to(gen_random_uuid()::text, 'UTF8'), 'sha256'), 'hex'),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (end_time > start_time)
@@ -143,7 +143,7 @@ begin
     raise exception 'PARKING_SLOT_UNAVAILABLE';
   end if;
   insert into reservations(customer_name, contact_number, vehicle_plate, parking_slot_id, reservation_date, start_time, end_time, status)
-  values (p_customer_name, p_contact_number, nullif(p_vehicle_plate, ''), (select id from parking_slots where slot_code = p_parking_slot_code), p_reservation_date, p_start_time, p_end_time, 'CONFIRMED', encode(digest(p_qr_token, 'sha256'), 'hex'), encode(digest(p_pin, 'sha256'), 'hex')) returning * into result;
+  values (p_customer_name, p_contact_number, nullif(p_vehicle_plate, ''), (select id from parking_slots where slot_code = p_parking_slot_code), p_reservation_date, p_start_time, p_end_time, 'CONFIRMED', encode(extensions.digest(convert_to(p_qr_token, 'UTF8'), 'sha256'), 'hex'), encode(extensions.digest(convert_to(p_pin, 'UTF8'), 'sha256'), 'hex')) returning * into result;
   update parking_slots set reservation_status = 'RESERVED', last_updated = now() where id = result.parking_slot_id;
   insert into system_logs(event_type, severity, description, metadata) values ('RESERVATION_CREATED', 'SUCCESS', 'Reservation created', jsonb_build_object('reservation_id', result.id, 'reservation_code', result.reservation_code));
   return jsonb_build_object('reservation', jsonb_build_object('id', result.id, 'reservation_code', result.reservation_code, 'customer_name', result.customer_name, 'contact_number', result.contact_number, 'vehicle_plate', result.vehicle_plate, 'parking_slot_id', result.parking_slot_id, 'reservation_date', result.reservation_date, 'start_time', result.start_time, 'end_time', result.end_time, 'status', result.status, 'created_at', result.created_at, 'updated_at', result.updated_at), 'pin', p_pin, 'qr_token', p_qr_token);
@@ -155,12 +155,12 @@ create or replace function public.lookup_reservation(p_reservation_code text, p_
 returns table (id uuid, reservation_code text, customer_name text, parking_slot_id uuid, reservation_date date, start_time timestamptz, end_time timestamptz, status public.reservation_status, created_at timestamptz)
 language sql security definer set search_path = public as $$
   select r.id, r.reservation_code, r.customer_name, r.parking_slot_id, r.reservation_date, r.start_time, r.end_time, r.status, r.created_at
-  from reservations r where r.reservation_code = p_reservation_code and r.pin_hash = encode(digest(p_pin, 'sha256'), 'hex') and r.status not in ('CANCELLED', 'EXPIRED');
+  from reservations r where r.reservation_code = p_reservation_code and r.pin_hash = encode(extensions.digest(convert_to(p_pin, 'UTF8'), 'sha256'), 'hex') and r.status not in ('CANCELLED', 'EXPIRED');
 $$;
 
 create or replace function public.cancel_reservation(p_reservation_code text, p_pin text) returns void language plpgsql security definer set search_path = public as $$
 begin
-  update reservations set status = 'CANCELLED' where reservation_code = p_reservation_code and pin_hash = encode(digest(p_pin, 'sha256'), 'hex') and status in ('PENDING', 'CONFIRMED');
+  update reservations set status = 'CANCELLED' where reservation_code = p_reservation_code and pin_hash = encode(extensions.digest(convert_to(p_pin, 'UTF8'), 'sha256'), 'hex') and status in ('PENDING', 'CONFIRMED');
   update parking_slots s set reservation_status = 'NONE', last_updated = now() where s.id = (select parking_slot_id from reservations where reservation_code = p_reservation_code) and not exists (select 1 from reservations r where r.parking_slot_id = s.id and r.status in ('PENDING', 'CONFIRMED', 'CHECKED_IN'));
 end;
 $$;
@@ -180,7 +180,7 @@ create policy "admins can manage reservations" on public.reservations for update
 create policy "admins can manage pid config" on public.pid_config for all using (public.is_admin()) with check (public.is_admin());
 create policy "admins can manage experiments" on public.pid_experiments for all using (public.is_admin()) with check (public.is_admin());
 create policy "admins can view telemetry" on public.telemetry for select using (public.is_admin());
-create policy "admins can manage commands" on public.hardware_commands for select, insert, update using (public.is_admin()) with check (public.is_admin());
+create policy "admins can manage commands" on public.hardware_commands for all using (public.is_admin()) with check (public.is_admin());
 create policy "admins can view logs" on public.system_logs for select using (public.is_admin());
 
 alter publication supabase_realtime add table public.parking_slots;
