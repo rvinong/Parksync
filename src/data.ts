@@ -1,20 +1,26 @@
-import type { Experiment, ParkingSlot, Reservation } from './types'
+import type { AutoZone, Reservation } from './types'
 
-export const initialSlots: ParkingSlot[] = [
-  { id: 'A1', label: 'SLOT A1', status: 'AVAILABLE', sensorState: 'CLEAR', zone: 'North', updatedAt: 'Just now' },
-  { id: 'A2', label: 'SLOT A2', status: 'OCCUPIED', sensorState: 'VEHICLE_DETECTED', zone: 'North', updatedAt: '2 min ago' },
-  { id: 'A3', label: 'SLOT A3', status: 'RESERVED', sensorState: 'CLEAR', zone: 'South', updatedAt: '5 min ago' },
-  { id: 'A4', label: 'SLOT A4', status: 'AVAILABLE', sensorState: 'CLEAR', zone: 'South', updatedAt: 'Just now' },
+// Demo-mode seed only. Never shown while a Supabase project is configured.
+export interface DemoSlotRow { code: string; occupancy: 'AVAILABLE' | 'OCCUPIED' | 'UNAVAILABLE'; hold: boolean; enabled: boolean; sensor: 'CLEAR' | 'VEHICLE_DETECTED' | 'UNKNOWN'; updated: string }
+const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString()
+const hoursFromNow = (h: number) => new Date(Date.now() + h * 3_600_000).toISOString()
+
+export const demoSlots = (): DemoSlotRow[] => [
+  { code: 'A1', occupancy: 'AVAILABLE', hold: false, enabled: true, sensor: 'CLEAR', updated: minutesAgo(1) },
+  { code: 'A2', occupancy: 'OCCUPIED', hold: false, enabled: true, sensor: 'VEHICLE_DETECTED', updated: minutesAgo(2) },
+  { code: 'A3', occupancy: 'AVAILABLE', hold: true, enabled: true, sensor: 'CLEAR', updated: minutesAgo(5) },
+  { code: 'A4', occupancy: 'AVAILABLE', hold: false, enabled: true, sensor: 'CLEAR', updated: minutesAgo(1) },
 ]
 
-export const initialReservations: Reservation[] = [
-  { id: 'PS-48291', customer: 'Maya Santos', contact: 'maya.santos@email.com', plate: 'NCR 4821', slotId: 'A3', date: '2026-11-29', arrival: '14:30', duration: 2, status: 'CONFIRMED', pin: '731942', qrToken: 'PS-48291-7k3x', verified: false, createdAt: '2026-11-29 10:12' },
-  { id: 'PS-48276', customer: 'Ethan Cruz', contact: 'ethan.c@email.com', plate: 'ABC 2019', slotId: 'A1', date: '2026-11-29', arrival: '13:00', duration: 1, status: 'CHECKED_IN', pin: '298410', qrToken: 'PS-48276-v2p1', verified: true, createdAt: '2026-11-29 09:48' },
-  { id: 'PS-48190', customer: 'Lia Mendoza', contact: 'lia.m@email.com', slotId: 'A4', date: '2026-11-28', arrival: '17:00', duration: 3, status: 'COMPLETED', pin: '604211', qrToken: 'PS-48190-a98d', verified: true, createdAt: '2026-11-28 15:20' },
+export const demoReservations = (): Reservation[] => [
+  { id: 'demo-48291', code: 'PS-48291', customer: 'Maya Santos', contact: 'maya.santos@email.com', plate: 'NCR 4821', slotId: 'A3', start: hoursFromNow(1.5), end: hoursFromNow(3.5), status: 'CONFIRMED', createdAt: minutesAgo(140), userId: null, access: { pin: '731942', qrToken: 'demo-qr-48291-7k3x-000000' } },
+  { id: 'demo-48276', code: 'PS-48276', customer: 'Ethan Cruz', contact: 'ethan.c@email.com', plate: 'ABC 2019', slotId: 'A2', start: minutesAgo(70), end: hoursFromNow(1), status: 'CHECKED_IN', createdAt: minutesAgo(190), checkedInAt: minutesAgo(62), userId: null },
+  { id: 'demo-48190', code: 'PS-48190', customer: 'Lia Mendoza', contact: 'lia.m@email.com', slotId: 'A4', start: minutesAgo(1500), end: minutesAgo(1320), status: 'COMPLETED', createdAt: minutesAgo(1700), completedAt: minutesAgo(1320), userId: null },
 ]
 
-export const initialExperiments: Experiment[] = [
-  { id: 'EXP-006', name: 'Temperature-based ventilation test', controller: 'PID', target: 2500, kp: 0.82, ki: 0.18, kd: 0.04, duration: 180, temperature: 29.4, status: 'SAVED', metrics: { rise: 7.4, overshoot: 4.8, settling: 22.1, sse: 18, mae: 42 } },
-  { id: 'EXP-005', name: 'Disturbance rejection', controller: 'PID', target: 2500, kp: 0.74, ki: 0.15, kd: 0.03, duration: 120, temperature: 28.9, status: 'SAVED', metrics: { rise: 8.9, overshoot: 6.2, settling: 28.3, sse: 28, mae: 57 } },
-  { id: 'EXP-004', name: 'PID controller', controller: 'PID', target: 2200, kp: 0.65, ki: 0.12, kd: 0.02, duration: 90, temperature: 27.8, status: 'SAVED', metrics: { rise: 10.2, overshoot: 8.1, settling: 31.6, sse: 46, mae: 71 } },
+export const defaultAutoZones: AutoZone[] = [
+  { maxCelsius: 28, rpm: 1200 },
+  { maxCelsius: 32, rpm: 2500 },
+  { maxCelsius: 35, rpm: 3000 },
+  { maxCelsius: 125, rpm: 3500 },
 ]
