@@ -40,6 +40,7 @@ The service-role key and the hardware token never go in the frontend; they are E
    1. `supabase/migrations/20261129000100_parksync_initial.sql` (skip if already applied)
    2. `supabase/migrations/20261203000100_public_slot_read_grant.sql`
    3. `supabase/migrations/20261203000200_platform_unification.sql`
+   4. `supabase/migrations/20261204000100_telemetry_humidity.sql` (DHT11 humidity)
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:
@@ -64,8 +65,8 @@ The service-role key and the hardware token never go in the frontend; they are E
 
 ## Hardware architecture
 
-- **Arduino Uno** — parking sensors, entrance barrier, DS18B20 temperature, fan PWM and tachometer, and the **PID loop (runs locally, keeps running offline)**.
-- **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function.
+- **Arduino Uno** — four IR parking sensors, DHT11 temperature/humidity, fan PWM and tachometer, LCD, buzzer, and the **PID loop (runs locally, keeps running offline)**.
+- **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function, 4×4 keypad (reservation PIN check-in and local mode changes).
 - **Supabase** — storage, realtime, auth, audit log. The website never talks to the Arduino directly.
 
 ### Gateway protocol (ESP32 → `POST /functions/v1/hardware-gateway`, header `x-hardware-token`)
@@ -73,7 +74,7 @@ The service-role key and the hardware token never go in the frontend; they are E
 | `action` | Body | Effect |
 | --- | --- | --- |
 | `heartbeat` | `firmware_version`, `rssi`, `uptime_seconds`, `arduino_link` (bool), `arduino_firmware` | Refreshes device `last_seen_at`; the Arduino only when its UART link is alive |
-| `telemetry` (default) | `temperature_celsius`, `target_rpm`, `actual_rpm`, `pwm_output`, `kp`, `ki`, `kd`, `control_mode`, `fan_status` | Range-validated insert; tagged with the running experiment server-side |
+| `telemetry` (default) | `temperature_celsius`, `humidity_percent` (optional), `target_rpm`, `actual_rpm`, `pwm_output`, `kp`, `ki`, `kd`, `control_mode`, `fan_status` | Range-validated insert; tagged with the running experiment server-side |
 | `slot_reading` | `slot_code`, `vehicle_detected` or `readings: [...]` | Updates physical occupancy (never the reservation hold) |
 | `poll_commands` | — | Returns pending commands; expires ones older than 2 minutes |
 | `ack_command` | `command_id`, `ok`, `result`, `error` | Marks a command ACKNOWLEDGED / FAILED — the UI only shows a change as applied after this |
@@ -84,4 +85,4 @@ Command types: `SET_CONFIG` (mode, target_rpm, kp, ki, kd, pwm, auto_thresholds)
 
 Device status in the console is derived from heartbeat age (online ≤ 15 s, stale ≤ 60 s, then offline) — never from a device's self-reported status.
 
-**Firmware is not part of this repository.** The gateway and database have been tested against the protocol above, not against physical hardware.
+**Firmware** lives in [`firmware/`](firmware/README.md) (wiring, setup order, UART protocol, bench checklist). It compiles for both boards but has not yet been verified on the physical hardware.

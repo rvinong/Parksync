@@ -5,3 +5,6 @@ dist/
 .env.*.local
 supabase/functions/.env
 *.log
+
+# ESP32 Wi-Fi password and hardware token
+firmware/**/secrets.h

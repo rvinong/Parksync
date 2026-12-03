@@ -73,11 +73,12 @@ export async function applyControllerConfig(config: Omit<ControllerConfig, 'upda
 }
 export const subscribeToConfig = (fn: () => void) => hardwareSource === 'live' ? channel('pid_config', fn) : demo.subscribe(fn)
 
-interface TelemetryRow { timestamp: string; temperature_celsius: number; target_rpm: number; actual_rpm: number; rpm_error: number; pwm_output: number; control_mode: TelemetryPoint['mode']; fan_status: TelemetryPoint['fanStatus'] }
-export const toPoint = (r: TelemetryRow): TelemetryPoint => ({ timestamp: Date.parse(r.timestamp), time: new Date(r.timestamp).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: Number(r.target_rpm), actual: Number(r.actual_rpm), error: Number(r.rpm_error), pwm: Number(r.pwm_output), temperature: Number(r.temperature_celsius), mode: r.control_mode, fanStatus: r.fan_status })
+interface TelemetryRow { timestamp: string; temperature_celsius: number; humidity_percent?: number | null; target_rpm: number; actual_rpm: number; rpm_error: number; pwm_output: number; control_mode: TelemetryPoint['mode']; fan_status: TelemetryPoint['fanStatus'] }
+export const toPoint = (r: TelemetryRow): TelemetryPoint => ({ timestamp: Date.parse(r.timestamp), time: new Date(r.timestamp).toLocaleTimeString([], { minute: '2-digit', second: '2-digit' }), target: Number(r.target_rpm), actual: Number(r.actual_rpm), error: Number(r.rpm_error), pwm: Number(r.pwm_output), temperature: Number(r.temperature_celsius), humidity: r.humidity_percent === null || r.humidity_percent === undefined ? null : Number(r.humidity_percent), mode: r.control_mode, fanStatus: r.fan_status })
 export async function fetchTelemetry(options: { limit?: number; experimentId?: string; since?: string } = {}): Promise<TelemetryPoint[]> {
   if (!supabase) return []
-  let query = supabase.from('telemetry').select('timestamp, temperature_celsius, target_rpm, actual_rpm, rpm_error, pwm_output, control_mode, fan_status').order('timestamp', { ascending: false }).limit(options.limit ?? 120)
+  // '*' so humidity_percent appears once migrated, without breaking a schema that does not have it yet.
+  let query = supabase.from('telemetry').select('*').order('timestamp', { ascending: false }).limit(options.limit ?? 120)
   if (options.experimentId) query = query.eq('experiment_id', options.experimentId)
   if (options.since) query = query.gte('timestamp', options.since)
   const { data, error } = await query

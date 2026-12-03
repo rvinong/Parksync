@@ -47,6 +47,7 @@ export interface TelemetryPoint {
   error: number
   pwm: number
   temperature: number
+  humidity?: number | null
   mode?: ControlMode
   fanStatus?: 'ON' | 'OFF' | 'FAULT'
 }

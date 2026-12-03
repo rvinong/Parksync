@@ -18,7 +18,7 @@ const simulated = hardwareSource === 'simulated'
 const COMM_ERRORS = ['HARDWARE_ERROR', 'COMMAND_FAILED', 'FAN_FAULT']
 const DEVICE_META: Record<DeviceStatus['deviceId'], { name: string; role: string; icon: typeof Cpu }> = {
   'esp32-gateway': { name: 'ESP32 gateway', role: 'Wi-Fi bridge: posts telemetry and heartbeats to the Edge Function and polls for operator commands.', icon: Router },
-  'arduino-uno': { name: 'Arduino Uno', role: 'Fan controller: reads the DS18B20, runs the PID loop locally, drives PWM and reads the tachometer.', icon: Cpu },
+  'arduino-uno': { name: 'Arduino Uno', role: 'Fan controller: reads the DHT11, runs the PID loop locally, drives PWM and reads the tachometer.', icon: Cpu },
 }
 const LINK_TEXT: Record<Link, string> = {
   online: `Heartbeat received within the last ${STALE_AFTER_MS / 1000} s.`,
@@ -97,7 +97,7 @@ export default function Iot({ ctx }: { ctx: ConsoleContext }) {
           : <div className="ui-stack">
             {stale && <Notice tone="warning" title="Telemetry is stale">The newest sample is {fmtSeconds(age)} old (threshold {STALE_AFTER_MS / 1000} s). The values below are the last reported ones, not the current state of the fan.</Notice>}
             <div className="ui-grid cols-3">
-              <Stat label="DS18B20 temperature" value={fmtNumber(latest.temperature, 1)} unit="°C" tone={valueTone('ok')} hint={`Sample age ${fmtSeconds(age)}`} />
+              <Stat label="DHT11 temperature" value={fmtNumber(latest.temperature, 1)} unit="°C" tone={valueTone('ok')} hint={`${latest.humidity !== null && latest.humidity !== undefined ? `Humidity ${fmtNumber(latest.humidity)} % · ` : ''}Sample age ${fmtSeconds(age)}`} />
               <Stat label="Fan status" value={fan ?? '—'} tone={valueTone(fan === 'ON' ? 'ok' : fan === 'FAULT' ? 'error' : 'off')} hint={fan ? (fan === 'FAULT' ? 'Arduino reported a fan fault' : 'As reported by the Arduino') : 'Not reported in telemetry'} />
               <Stat label="Actual RPM" value={fmtNumber(latest.actual)} unit="rpm" tone={valueTone('demo')} hint="Tachometer feedback" />
               <Stat label="Target RPM" value={fmtNumber(latest.target)} unit="rpm" hint={latest.mode ? `Selected by the Arduino in ${latest.mode}` : 'Controller setpoint'} />

@@ -25,7 +25,7 @@ const MODES = [['AUTO', 'AUTO'], ['PID', 'PID'], ['MANUAL', 'MANUAL']] as const
 const WINDOWS = [['30', '30 s'], ['60', '1 min'], ['120', '2 min'], ['300', '5 min']] as const
 type Win = typeof WINDOWS[number][0]
 const MAX_CHART_POINTS = 360
-const ZONE_MIN_C = -55, ZONE_MAX_C = 125 // DS18B20 measuring range
+const ZONE_MIN_C = -55, ZONE_MAX_C = 125 // generous bounds; the DHT11 itself reads 0–50 °C, the top zone covers anything above
 const MAX_ZONES = 6
 const COLOR = { draft: '#d6c9ff', pending: '#f4b350', applied: '#3fd99a' }
 const MODE_HINT: Record<ControlMode, string> = {
@@ -105,7 +105,7 @@ const Readouts = memo(function Readouts() {
     ['Target', fmtNumber(latest.target), 'rpm'],
     ['Error', `${latest.error > 0 ? '+' : ''}${fmtNumber(latest.error)}`, 'rpm', stale ? 'off' : Math.abs(latest.error) <= Math.max(50, latest.target * 0.05) ? 'ok' : 'held'],
     ['PWM', fmtNumber(latest.pwm), `${dutyPct(latest.pwm)}%`],
-    ['Temp', fmtNumber(latest.temperature, 1), '°C'],
+    ['Temp', fmtNumber(latest.temperature, 1), latest.humidity !== null && latest.humidity !== undefined ? `°C · ${fmtNumber(latest.humidity)}%RH` : '°C'],
     ['Mode', latest.mode ?? '—', latest.fanStatus ? `fan ${latest.fanStatus.toLowerCase()}` : undefined, latest.fanStatus === 'FAULT' ? 'busy' : undefined],
   ] : []
   return <section className="cv-readouts" aria-label="Live readouts from telemetry">
@@ -163,7 +163,7 @@ const Charts = memo(function Charts({ draft, pending, markers }: { draft: Applie
         <TelemetryChart data={series.rpm} kind="rpm" domain={domain} guides={guides.rpm} markers={visibleMarkers} height={210} compact /></figure>
       <figure className="cv-chart"><figcaption>RPM error <small>rpm · target − actual</small></figcaption><TelemetryChart data={series.error} kind="error" domain={domain} markers={visibleMarkers} height={138} compact /></figure>
       <figure className="cv-chart"><figcaption>PWM output <small>duty 0–{MAX_PWM}</small></figcaption><TelemetryChart data={series.pwm} kind="pwm" domain={domain} guides={guides.pwm} markers={visibleMarkers} height={138} compact /></figure>
-      <figure className="cv-chart"><figcaption>Temperature <small>DS18B20, °C</small></figcaption><TelemetryChart data={series.temperature} kind="temperature" domain={domain} height={138} compact /></figure>
+      <figure className="cv-chart"><figcaption>Temperature <small>DHT11, °C</small></figcaption><TelemetryChart data={series.temperature} kind="temperature" domain={domain} height={138} compact /></figure>
     </div>}
   </section>
 })
@@ -355,7 +355,7 @@ export default function Ventilation({ ctx }: { ctx: ConsoleContext }) {
       <details className="cv-details ui-card">
         <summary>Control architecture <small>where each decision is made</small></summary>
         <ol className="ci-arch">
-          <li><strong>DS18B20 temperature sensor</strong><span>Measures the parking-level air temperature.</span></li>
+          <li><strong>DHT11 temperature &amp; humidity sensor</strong><span>Measures the parking-level air temperature (and humidity).</span></li>
           <li><strong>Target selection (Arduino)</strong><span>AUTO: zone table picks the RPM. PID: fixed target. MANUAL: fixed PWM, loop bypassed.</span></li>
           <li><strong>PID loop on the Arduino Uno</strong><span>Computes the PWM correction from target − actual RPM using Kp, Ki, Kd.</span></li>
           <li><strong>PWM output → fan</strong><span>Duty cycle 0–255 drives the fan motor.</span></li>

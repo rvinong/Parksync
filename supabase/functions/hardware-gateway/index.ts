@@ -59,8 +59,12 @@ Deno.serve(async request => {
         }
         // Samples are tagged server-side with the experiment being recorded, so firmware needs no experiment state.
         const { data: running } = await supabase.from('pid_experiments').select('id').eq('status', 'RUNNING').order('start_time', { ascending: false }).limit(1).maybeSingle()
-        const { data, error } = await supabase.from('telemetry').insert({ ...row, experiment_id: running?.id ?? null }).select('id').single()
-        if (error) throw error
+        // Humidity is optional (DHT11). If the humidity column is not migrated yet (42703), store the sample without it.
+        const humidity = body.humidity_percent === undefined || body.humidity_percent === null ? null : num(body.humidity_percent, 0, 100, 'humidity_percent')
+        const base = { ...row, experiment_id: running?.id ?? null }
+        let { data, error } = await supabase.from('telemetry').insert(humidity === null ? base : { ...base, humidity_percent: humidity }).select('id').single()
+        if (error?.code === '42703' && humidity !== null) ({ data, error } = await supabase.from('telemetry').insert(base).select('id').single())
+        if (error || !data) throw error ?? new Error('telemetry_insert_failed')
         await seen('arduino-uno')
         if (row.fan_status === 'FAULT') await log('FAN_FAULT', 'ERROR', 'Arduino reported a fan fault', { telemetry_id: data.id })
         return json({ accepted: true, telemetry_id: data.id })

@@ -15,7 +15,7 @@ interface ChartProps { data: TelemetryPoint[]; kind: ChartKind; t0?: number; hei
 
 const C = chartTheme.colors
 const axisLabel = { fill: chartTheme.axis.fill, fontSize: 11 }
-const TITLES: Record<ChartKind, string> = { rpm: 'Target vs actual RPM', error: 'RPM error (target − actual)', pwm: 'PWM output', temperature: 'DS18B20 temperature' }
+const TITLES: Record<ChartKind, string> = { rpm: 'Target vs actual RPM', error: 'RPM error (target − actual)', pwm: 'PWM output', temperature: 'DHT11 temperature' }
 
 export function ChartLegend({ items }: { items: { label: string; color: string; dashed?: boolean }[] }) {
   return <ul className="ci-legend">{items.map(i => <li key={i.label}><i style={{ background: i.dashed ? `repeating-linear-gradient(90deg, ${i.color} 0 4px, transparent 4px 7px)` : i.color }} />{i.label}</li>)}</ul>

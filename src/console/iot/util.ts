@@ -72,7 +72,7 @@ export function payloadSummary(type: string, payload: Record<string, unknown>) {
 }
 
 export const MODE_TEXT: Record<ControlMode, string> = {
-  AUTO: 'The Arduino picks the target RPM from the DS18B20 temperature using the zone table, then holds it with its PID loop.',
+  AUTO: 'The Arduino picks the target RPM from the DHT11 temperature using the zone table, then holds it with its PID loop.',
   PID: 'The Arduino holds the fixed target RPM below with its PID loop, using the gains below.',
   MANUAL: 'The Arduino outputs the fixed PWM duty below; there is no closed-loop RPM regulation.',
 }
