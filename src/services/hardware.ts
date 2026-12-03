@@ -47,7 +47,8 @@ export const subscribeToCommands = (fn: () => void) => hardwareSource === 'live'
 
 // Returns the queued command; callers must show it as pending until its status becomes ACKNOWLEDGED.
 export async function queueCommand(type: 'GATE' | 'SET_FAN', payload: Record<string, unknown>): Promise<HardwareCommand> {
-  if (hardwareSource === 'simulated' || !supabase) return demoOps.queueCommand(type, payload)
+  // The simulator applies a fan on/off only when it "acknowledges", mirroring the Arduino.
+  if (hardwareSource === 'simulated' || !supabase) return demoOps.queueCommand(type, payload, type === 'SET_FAN' ? () => demoOps.setFanEnabled(payload.enabled === true) : undefined)
   const { data, error } = await supabase.rpc('queue_hardware_command', { p_command_type: type, p_payload: payload })
   if (error) throw new Error(error.message)
   const c = data as CommandRow

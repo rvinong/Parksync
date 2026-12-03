@@ -4,7 +4,7 @@ import { defaultAutoZones, demoReservations, demoSlots, type DemoSlotRow } from 
 import type { ControllerConfig, Experiment, HardwareCommand, LogEntry, Reservation, ReservationInput, ReservationStatus } from '../types'
 
 interface DemoAccount { id: string; email: string; password: string; fullName: string | null; phone: string | null; isAdmin: boolean }
-interface DemoState { slots: DemoSlotRow[]; reservations: Reservation[]; logs: LogEntry[]; commands: HardwareCommand[]; experiments: Experiment[]; config: ControllerConfig; accounts: DemoAccount[]; sessionUserId: string | null }
+interface DemoState { slots: DemoSlotRow[]; reservations: Reservation[]; logs: LogEntry[]; commands: HardwareCommand[]; experiments: Experiment[]; config: ControllerConfig; accounts: DemoAccount[]; fanEnabled: boolean; sessionUserId: string | null }
 
 const KEY = 'parksync:demo:v2'
 export const DEMO_OPERATOR = { email: 'operator@parksync.demo', password: 'demo-operator' }
@@ -20,6 +20,7 @@ function seed(): DemoState {
     config: { mode: 'AUTO', targetRpm: 2500, kp: 0.82, ki: 0.18, kd: 0.04, manualPwm: 0, autoZones: defaultAutoZones, updatedAt: null },
     accounts: [{ id: 'demo-operator', email: DEMO_OPERATOR.email, password: DEMO_OPERATOR.password, fullName: 'Demo Operator', phone: null, isAdmin: true }],
     sessionUserId: null,
+    fanEnabled: true,
   }
 }
 function load(): DemoState {
@@ -92,6 +93,7 @@ export const demoOps = {
     window.setTimeout(() => commit(s => { const c = s.commands.find(x => x.id === command.id); if (c && c.status === 'PENDING') { c.status = 'ACKNOWLEDGED'; c.acknowledgedAt = new Date().toISOString(); apply?.(); log(s, 'COMMAND_ACKNOWLEDGED', 'SUCCESS', `${type} applied by simulator`) } }), 900)
     return command
   },
+  setFanEnabled(enabled: boolean) { commit(s => { s.fanEnabled = enabled }) },
   setConfig(config: Omit<ControllerConfig, 'updatedAt'>) { commit(s => { s.config = { ...config, updatedAt: new Date().toISOString() } }) },
   saveExperiment(experiment: Experiment) { commit(s => { const i = s.experiments.findIndex(x => x.id === experiment.id); if (i >= 0) s.experiments[i] = experiment; else s.experiments.unshift(experiment) }) },
   deleteExperiment(id: string) { commit(s => { s.experiments = s.experiments.filter(x => x.id !== id) }) },

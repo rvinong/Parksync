@@ -29,7 +29,7 @@ export default function Overview({ ctx }: { ctx: ConsoleContext }) {
   const devices = useLiveData(fetchDevices, subscribeToDevices)
   const config = useLiveData(fetchControllerConfig, subscribeToConfig)
   const logs = useLiveData(() => fetchLogs(8), subscribeToLogs)
-  const telemetry = useTelemetry(config.data, config.data !== null)
+  const telemetry = useTelemetry()
 
   const parking = ctx.parkingReady ? summarize(ctx.slots) : null
   const show = (n: number | null | undefined) => parking ? fmtNumber(n) : '—'

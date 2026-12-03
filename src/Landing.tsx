@@ -386,7 +386,7 @@ function Ventilation({ reduce, onLogin }: { reduce: boolean; onLogin: () => void
   const duty = Math.round(latest.pwm / 255 * 100)
   const spin = latest.actual > 0 ? Math.min(3, Math.max(0.35, Math.round(1500 / latest.actual * 10) / 10)) : 0
   const recent = points.slice(-48)
-  const values = recent.flatMap(p => [p.actual, p.target])
+  const values = recent.length ? recent.flatMap(p => [p.actual, p.target]) : [0, 4000]
   const lo = Math.min(...values) - 150, hi = Math.max(...values) + 150, w = 320, h = 90
   const line = (key: 'actual' | 'target') => recent.map((p, i) => `${(i / Math.max(1, recent.length - 1) * w).toFixed(1)},${(h - (p[key] - lo) / (hi - lo) * h).toFixed(1)}`).join(' ')
   return <section className="ps-section ps-vent" id="ps-ventilation" ref={ref} aria-labelledby="ps-vent-title">

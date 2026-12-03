@@ -1,23 +1,22 @@
-import { useEffect, useMemo, useState } from 'react'
-import type { ControllerConfig, TelemetryPoint } from '../types'
-import { useDemoTelemetry } from './useDemoTelemetry'
-import { fetchTelemetry, hardwareSource, subscribeToTelemetry } from '../services/hardware'
+import { useEffect, useState } from 'react'
+import { hardwareSource } from '../services/hardware'
+import { telemetryFeed } from '../lib/telemetryFeed'
 
-// One telemetry stream for the console. Live: rows written by the ESP32 gateway. Simulated: the browser model driven
-// by the stored controller config (applied only after the simulator acknowledges, like real hardware).
-export function useTelemetry(config: ControllerConfig | null, running = true) {
-  const simulated = hardwareSource === 'simulated'
-  const demo = useDemoTelemetry(config?.mode ?? 'AUTO', config?.targetRpm ?? 2500, config?.manualPwm ?? 0, useMemo(() => ({ kp: config?.kp ?? 0.82, ki: config?.ki ?? 0.18, kd: config?.kd ?? 0.04 }), [config?.kp, config?.ki, config?.kd]), simulated && running, config?.autoZones)
-  const [livePoints, setLivePoints] = useState<TelemetryPoint[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [loaded, setLoaded] = useState(simulated)
+// Subscribes a component to the shared telemetry feed at a controlled frame rate. Samples keep arriving at full rate in
+// the feed; this only limits how often React re-renders (default ~3 frames/s), so a 4 Hz stream cannot drive re-renders.
+// The Arduino loop is unaffected either way — this is display only.
+export function useTelemetry({ running = true, frameMs = 333 }: { running?: boolean; frameMs?: number } = {}) {
+  const [snap, setSnap] = useState(telemetryFeed.snapshot)
   useEffect(() => {
-    if (simulated) return
-    let active = true
-    fetchTelemetry({ limit: 240 }).then(points => { if (active) { setLivePoints(points); setLoaded(true) } }).catch(reason => { if (active) { setError(reason instanceof Error ? reason.message : 'Unable to load telemetry'); setLoaded(true) } })
-    const unsubscribe = subscribeToTelemetry(point => setLivePoints(current => [...current.slice(-239), point]))
-    return () => { active = false; unsubscribe() }
-  }, [simulated])
-  const points = simulated ? demo.points : livePoints
-  return { points, latest: points.at(-1) ?? null, source: hardwareSource, loaded, error }
+    if (!running) return
+    let timer = 0, last = 0
+    const flush = () => { timer = 0; last = performance.now(); setSnap(telemetryFeed.snapshot()) }
+    const unsubscribe = telemetryFeed.subscribe(() => {
+      if (timer) return
+      timer = window.setTimeout(flush, Math.max(0, frameMs - (performance.now() - last)))
+    })
+    flush()
+    return () => { unsubscribe(); window.clearTimeout(timer) }
+  }, [running, frameMs])
+  return { points: snap.points, latest: snap.points.at(-1) ?? null, version: snap.version, source: hardwareSource, loaded: snap.loaded, error: snap.error }
 }

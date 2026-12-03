@@ -56,7 +56,7 @@ export default function Iot({ ctx }: { ctx: ConsoleContext }) {
   const commands = useLiveData(fetchCommands, subscribeToCommands)
   const logs = useLiveData(() => fetchLogs(200), subscribeToLogs)
   const config = useLiveData(fetchControllerConfig, subscribeToConfig)
-  const telemetry = useTelemetry(config.data)
+  const telemetry = useTelemetry()
   const latest = telemetry.latest
   const { age, stale } = sampleAge(latest, now)
   const commErrors = useMemo(() => (logs.data ?? []).filter(l => COMM_ERRORS.includes(l.type)).slice(0, 20), [logs.data])

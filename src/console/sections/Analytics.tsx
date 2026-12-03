@@ -307,7 +307,7 @@ function Comparison({ list, onOpen }: { list: Experiment[]; onOpen: (id: string)
 
 export default function Analytics({ ctx }: { ctx: ConsoleContext }) {
   const config = useLiveData(fetchControllerConfig, subscribeToConfig)
-  const stream = useTelemetry(config.data)
+  const stream = useTelemetry()
   const mountedAt = useRef(Date.now())
   const experiments = useLiveData(fetchExperiments, subscribeExperiments)
   const list = experiments.data ?? []
