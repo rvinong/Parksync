@@ -1,52 +1,87 @@
 # PARKSYNC
 
-PARKSYNC is a responsive React/Vite smart parking portal and operator console. The UI runs in Demo Mode without hardware and can switch to Supabase-backed parking, authentication, telemetry, and reservation operations through environment configuration.
+IoT smart-parking platform: public site, customer portal (live parking, reservations with QR/PIN access, optional accounts) and an operator console (parking, reservations, entrance, IoT monitoring, ventilation/PID control, analytics). React + Vite + TypeScript on Supabase (PostgreSQL, Auth, Realtime, Edge Functions), with an ESP32 gateway and an Arduino Uno controller.
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev
+npm run dev        # http://localhost:5173
+npm run build      # type-check + production build
+npm test           # controller-metrics unit tests
 ```
 
-Copy `.env.example` to `.env.local` only when connecting a Supabase project. Without those variables, the app stays in Demo Mode and uses the local simulator.
+Without Supabase variables the app runs in **Demo mode**: a local backend in your browser (labelled everywhere), a demo operator account (`operator@parksync.demo` / `demo-operator`) and a simulated controller. Nothing in demo mode is presented as live.
 
-## Included in this demo
+## Routes
 
-- Customer landing page, live parking availability, reservation flow, QR/PIN confirmation, lookup, and cancellation.
-- Separate admin console with overview, parking management, reservations, gate control, PID fan control, temperature monitoring, experiments, logs, and settings.
-- Demo telemetry engine with target/actual RPM response, inertia, disturbance, temperature drift, RPM error, PWM output, and live Recharts graphs.
-- Distinct reservation state and physical occupancy state for every slot.
-- CSV export for experiment records.
+| Route | Page |
+| --- | --- |
+| `#/` | Landing page |
+| `#/live` | Live parking (map, search, filters, slot details) |
+| `#/reserve?slot=A1` | Reservation journey → QR code + six-digit PIN |
+| `#/reservations` | My reservations (account) and code + PIN lookup (guests) |
+| `#/account`, `#/login` | Customer account, sign in / create account |
+| `#/console/<section>` | Operator console (admins only): overview, parking, reservations, access, iot, ventilation, analytics, logs, settings |
 
-## Supabase setup
-
-1. Create a Supabase project.
-2. Apply `supabase/migrations/20261129000100_parksync_initial.sql` with the Supabase CLI (`supabase db push`) or the SQL editor.
-3. Create an administrator in Supabase Auth, then insert that user’s UUID into `public.admin_users`.
-4. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in `.env.local`.
-5. Deploy `supabase/functions/hardware-gateway` and set the function secret `HARDWARE_INGEST_TOKEN`.
-6. Set `VITE_PARKSYNC_MODE=hardware` only after the ESP32 gateway is sending real telemetry. Hardware mode never falls back to simulated readings.
-
-## Environment variables
+## Environment
 
 ```bash
 VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-key
-VITE_PARKSYNC_MODE=demo
+VITE_SUPABASE_PUBLISHABLE_KEY=your-publishable-key   # browser-safe key only
+VITE_PARKSYNC_MODE=demo                              # 'hardware' = show only real ESP32/Arduino data
 ```
 
-The browser only receives the public anon key. The service-role key and hardware ingest token belong in Supabase Edge Function secrets, never in frontend code.
+The service-role key and the hardware token never go in the frontend; they are Edge Function secrets.
 
-## Supabase migration included
+## Supabase setup
 
-- Relational parking slots, reservations, PID config, PID experiments, telemetry, hardware commands, admin users, and system logs.
-- Foreign keys, indexes, timestamps, validation constraints, and a GiST exclusion constraint preventing overlapping active reservations.
-- RLS policies that expose slot availability publicly while restricting admin data and controls to users listed in `admin_users`.
-- Secure RPC functions for reservation creation, reservation lookup by code + PIN, and cancellation by code + PIN.
-- Supabase Realtime publication for parking slots, reservations, telemetry, and PID configuration.
-- `hardware-gateway` Edge Function for token-protected telemetry ingestion and command polling. PID computation remains local to the Arduino.
+1. Apply the migrations **in order** (SQL editor, or `supabase db push` with the CLI):
+   1. `supabase/migrations/20261129000100_parksync_initial.sql` (skip if already applied)
+   2. `supabase/migrations/20261203000100_public_slot_read_grant.sql`
+   3. `supabase/migrations/20261203000200_platform_unification.sql`
 
-## Hardware still required
+   The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
+2. Create an operator in **Authentication → Users**, then make them an admin:
+   ```sql
+   insert into public.admin_users (user_id) values ('<auth user uuid>');
+   ```
+3. Customers sign up from `#/login`. If email confirmation is enabled in Auth settings they must confirm before signing in.
+4. Deploy the gateway and set its secrets:
+   ```bash
+   supabase functions deploy hardware-gateway --no-verify-jwt
+   supabase secrets set HARDWARE_INGEST_TOKEN=<long random string>
+   ```
+5. Set `VITE_PARKSYNC_MODE=hardware` once the ESP32 is posting real data.
 
-The production ESP32/Arduino firmware, physical gate, tachometer, DS18B20, and parking sensors still need to be connected and validated. The backend boundary is ready: Arduino owns the local PID loop, ESP32 owns Wi-Fi/UART relay, the Edge Function ingests telemetry, and the dashboard consumes Supabase Realtime updates.
+## Security model
+
+- Row Level Security on every table. Anonymous visitors can read slot availability only.
+- Customers read only their own reservations (`user_id = auth.uid()`); PIN/QR are stored as SHA-256 hashes and are not readable through the API.
+- Guests reach a booking with code + PIN via `lookup_reservation` / `cancel_reservation`.
+- Operator actions (`admin_set_reservation_status`, `admin_set_slot_enabled`, `queue_hardware_command`, `apply_controller_config`) check `is_admin()` server-side, validate input ranges, and write `system_logs`. Hiding buttons is not the security boundary.
+- Gateway-only functions (`ingest_slot_reading`, `verify_reservation_access`) are executable by the service role only.
+
+## Hardware architecture
+
+- **Arduino Uno** — parking sensors, entrance barrier, DS18B20 temperature, fan PWM and tachometer, and the **PID loop (runs locally, keeps running offline)**.
+- **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function.
+- **Supabase** — storage, realtime, auth, audit log. The website never talks to the Arduino directly.
+
+### Gateway protocol (ESP32 → `POST /functions/v1/hardware-gateway`, header `x-hardware-token`)
+
+| `action` | Body | Effect |
+| --- | --- | --- |
+| `heartbeat` | `firmware_version`, `rssi`, `uptime_seconds`, `arduino_link` (bool), `arduino_firmware` | Refreshes device `last_seen_at`; the Arduino only when its UART link is alive |
+| `telemetry` (default) | `temperature_celsius`, `target_rpm`, `actual_rpm`, `pwm_output`, `kp`, `ki`, `kd`, `control_mode`, `fan_status` | Range-validated insert; tagged with the running experiment server-side |
+| `slot_reading` | `slot_code`, `vehicle_detected` or `readings: [...]` | Updates physical occupancy (never the reservation hold) |
+| `poll_commands` | — | Returns pending commands; expires ones older than 2 minutes |
+| `ack_command` | `command_id`, `ok`, `result`, `error` | Marks a command ACKNOWLEDGED / FAILED — the UI only shows a change as applied after this |
+| `verify_access` | `qr_token` or `pin` | Checks a CONFIRMED reservation within its window (from 15 min before start), checks it in, logs, returns `{ granted, slot_code }`; the Arduino opens the barrier locally |
+| `report_error` | `device_id`, `error` | Records a device fault |
+
+Command types: `SET_CONFIG` (mode, target_rpm, kp, ki, kd, pwm, auto_thresholds), `SET_FAN` (enabled), `GATE` (OPEN/CLOSE/LOCK/UNLOCK), plus legacy `SET_RPM`, `SET_GAINS`, `SET_MODE`, `SET_PWM`.
+
+Device status in the console is derived from heartbeat age (online ≤ 15 s, stale ≤ 60 s, then offline) — never from a device's self-reported status.
+
+**Firmware is not part of this repository.** The gateway and database have been tested against the protocol above, not against physical hardware.
