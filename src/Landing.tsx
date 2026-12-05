@@ -174,10 +174,9 @@ function Hero({ slots, summary, feed, ready, reduce, onReserve, onExplore, onLiv
     <div className="ps-hero-scene" aria-hidden="true"><FacilityScene slots={slots} sceneRef={sceneRef} /></div>
     <div className="ps-wrap ps-hero-grid">
       <div className="ps-hero-copy">
-        <p className="ps-eyebrow">Smart parking. Smarter solutions.</p>
-        <h1 id="ps-hero-title">PARKING,<br /><span>WITHOUT THE UNCERTAINTY.</span></h1>
+        <h1 id="ps-hero-title">Parking,<br /><span>without the uncertainty</span></h1>
         <p className="ps-hero-lede">Find your space. Reserve ahead. Arrive with confidence.</p>
-        <p className="ps-hero-sub">Powered by intelligent sensors and real-time parking technology.</p>
+        <p className="ps-hero-sub">An IR sensor in every bay reports occupancy the moment it changes</p>
         <div className="ps-cta-row">
           <button className="ps-btn ps-btn-primary ps-btn-lg" onClick={onReserve}>Reserve a spot <ArrowRight size={17} /></button>
           <button className="ps-btn ps-btn-ghost ps-btn-lg" onClick={onExplore}>Explore PARKSYNC <ArrowDown size={16} /></button>
@@ -261,7 +260,7 @@ function SectionHead({ eyebrow, title, body, children }: { eyebrow: string; titl
 function LiveTwin({ slots, feed, ready, onReserve, onExplore }: { slots: ParkingSlot[]; feed: Feed; ready: boolean; onReserve: (slotId?: string) => void; onExplore: () => void }) {
   return <section className="ps-section ps-live" id="ps-live" aria-labelledby="ps-live-title">
     <div className="ps-wrap">
-      <SectionHead eyebrow="Live parking · digital twin" title={<span id="ps-live-title">Know the lot before you go.</span>} body="Every bay below comes from the same parking feed the reservation flow and operator console use. Hover or tap a space to inspect it.">
+      <SectionHead eyebrow="Live parking · digital twin" title={<span id="ps-live-title">Know the lot before you go</span>} body="Every bay below comes from the same parking feed the reservation flow and operator console use. Hover or tap a space to inspect it.">
         <button className="ps-link" onClick={onExplore}>Explore live parking <ArrowRight size={15} /></button>
       </SectionHead>
       <Twin slots={slots} feed={feed} ready={ready} onReserve={onReserve} reveal />
@@ -328,7 +327,7 @@ function HowItWorks() {
   ]
   return <section className="ps-section ps-how" id="ps-how" aria-labelledby="ps-how-title">
     <div className="ps-wrap">
-      <SectionHead eyebrow="How PARKSYNC works" title={<span id="ps-how-title">Four steps. One certain arrival.</span>} />
+      <SectionHead eyebrow="How PARKSYNC works" title={<span id="ps-how-title">Four steps, one certain arrival</span>} />
       <ol className="ps-steps">{steps.map(({ n, title, body, icon: Icon }, i) => <li key={n} className="ps-step" data-reveal style={{ '--d': `${i * 90}ms` } as CSSProperties}>
         <span className="ps-step-node"><Icon size={19} /></span>
         <span className="ps-step-num">{n}</span>
@@ -342,15 +341,15 @@ function HowItWorks() {
 function Features({ slots, ready, feed, onMap, onVent, onAdmin }: { slots: ParkingSlot[]; ready: boolean; feed: Feed; onMap: () => void; onVent: () => void; onAdmin: () => void }) {
   const list: { n: string; title: string; body: string; icon: typeof Check; action?: [string, () => void] }[] = [
     { n: '03', title: 'Digital parking map', body: 'A visual layout of every bay and its current status.', icon: ParkingSquare, action: ['See the map', onMap] },
-    { n: '04', title: 'Smart ventilation', body: 'Temperature monitoring with automatic, PID-controlled fan speed.', icon: Fan, action: ['How it works', onVent] },
-    { n: '05', title: 'Intelligent monitoring', body: 'Sensors, gate and fan health observed from one place.', icon: Gauge },
+    { n: '04', title: 'Automatic ventilation', body: 'Temperature monitoring with automatic, PID-controlled fan speed.', icon: Fan, action: ['How it works', onVent] },
+    { n: '05', title: 'Device monitoring', body: 'Sensors, gate and fan health observed from one place.', icon: Gauge },
     { n: '06', title: 'Data & analytics', body: 'Utilization history and controller performance, ready to export.', icon: BarChart3 },
-    { n: '07', title: 'Smart notifications', body: 'Booking confirmations and system alerts when they matter.', icon: Bell },
+    { n: '07', title: 'Notifications', body: 'Booking confirmations and system alerts when they matter.', icon: Bell },
     { n: '08', title: 'Admin control', body: 'Spaces, reservations, gate and fan settings in one console.', icon: Settings, action: ['Operator login', onAdmin] },
   ]
   return <section className="ps-section ps-features" id="ps-features" aria-labelledby="ps-features-title">
     <div className="ps-wrap">
-      <SectionHead eyebrow="More than just parking" title={<span id="ps-features-title">One system, from sensor to space.</span>} body="PARKSYNC connects the bay, the gate, the air and the people who run them." />
+      <SectionHead eyebrow="More than just parking" title={<span id="ps-features-title">One system, from sensor to space</span>} body="PARKSYNC connects the bay, the gate, the air and the people who run them." />
       <div className="ps-feat-lead">
         <article className="ps-feat-big ps-feat-rt" data-reveal>
           <span className="ps-feat-n">01</span>
@@ -363,7 +362,7 @@ function Features({ slots, ready, feed, onMap, onVent, onAdmin }: { slots: Parki
         <article className="ps-feat-big ps-feat-res" data-reveal>
           <span className="ps-feat-n">02</span>
           <Ticket size={22} className="ps-feat-icon" />
-          <h3>Smart reservations</h3>
+          <h3>Reservations with QR and PIN</h3>
           <p>Book online, get a QR code and a six-digit PIN, and the bay is held until you arrive.</p>
           <div className="ps-ticket" aria-hidden="true">
             <div><small>Reservation</small><b>PS-•••••</b><small>Entry PIN</small><b className="ps-ticket-pin"><KeyRound size={14} /> •••  •••</b></div>
@@ -392,8 +391,8 @@ function Ventilation({ reduce, onLogin }: { reduce: boolean; onLogin: () => void
   return <section className="ps-section ps-vent" id="ps-ventilation" ref={ref} aria-labelledby="ps-vent-title">
     <div className="ps-wrap ps-vent-grid">
       <div className="ps-vent-copy" data-reveal>
-        <p className="ps-eyebrow">Smart ventilation</p>
-        <h2 id="ps-vent-title">The air takes care of itself.</h2>
+        <p className="ps-eyebrow">Ventilation</p>
+        <h2 id="ps-vent-title">The air takes care of itself</h2>
         <p>An Arduino reads the facility temperature, picks a fan target and holds it with a local PID loop. A tachometer feeds the real RPM back, so the fan responds to the room rather than a fixed setting.</p>
         <ul className="ps-modes">
           <li><b>AUTO</b><span>Temperature sets the target: 8,000 rpm below 28 °C, up to 14,000 rpm above 35 °C.</span></li>
@@ -440,7 +439,7 @@ function SystemStatus({ feed, realtime }: { feed: Feed; realtime: RealtimeState 
   ]
   return <section className="ps-section ps-status" aria-labelledby="ps-status-title">
     <div className="ps-wrap ps-status-grid" data-reveal>
-      <div><p className="ps-eyebrow">System status</p><h2 id="ps-status-title">Clear signals. No guesswork.</h2><p className="ps-status-sync">Last sync <b>{feed.syncedLabel}</b></p></div>
+      <div><p className="ps-eyebrow">System status</p><h2 id="ps-status-title">Clear signals, no guesswork</h2><p className="ps-status-sync">Last sync <b>{feed.syncedLabel}</b></p></div>
       <ul className="ps-status-list">{rows.map(row => <li key={row.label} className={`tone-${row.tone}`}><i aria-hidden="true" /><div><strong>{row.label}</strong><span>{row.detail}</span></div><em>{row.state}</em></li>)}</ul>
     </div>
   </section>
@@ -457,8 +456,8 @@ function About({ onAbout }: { onAbout: () => void }) {
     <div className="ps-wrap ps-about-grid">
       <div data-reveal>
         <p className="ps-eyebrow">About PARKSYNC</p>
-        <h2 id="ps-about-title">Built to take the guesswork out of parking.</h2>
-        <p className="ps-about-body">PARKSYNC is an IoT-enabled smart parking management system that improves parking efficiency through real-time parking detection, digital reservations, intelligent monitoring and automated environmental control.</p>
+        <h2 id="ps-about-title">Built to take the guesswork out of parking</h2>
+        <p className="ps-about-body">PARKSYNC is an IoT parking management system: real-time bay detection, digital reservations, device monitoring and automated environmental control.</p>
         <button className="ps-btn ps-btn-ghost" onClick={onAbout}>More about PARKSYNC <ArrowRight size={16} /></button>
       </div>
       <ol className="ps-stack" data-reveal aria-label="System architecture">{stack.map(([layer, name, body]) => <li key={layer}><small>{layer}</small><b>{name}</b><span>{body}</span></li>)}</ol>
@@ -471,7 +470,7 @@ export function LandingFooter({ feed, onSection, onNavigate }: { feed: Feed; onS
     <div className="ps-wrap ps-footer-grid">
       <div className="ps-footer-brand">
         <span className="ps-brand"><BrandMark /><span>PARK<b>SYNC</b></span></span>
-        <p>Smart parking management: real-time detection, digital reservations and automated environmental control.</p>
+        <p>Parking management: real-time detection, digital reservations and automated environmental control.</p>
       </div>
       <nav aria-label="Explore"><h3>Explore</h3><button onClick={() => onSection('ps-features')}>Features</button><button onClick={() => onSection('ps-how')}>How it works</button><button onClick={() => onSection('ps-about')}>About</button></nav>
       <nav aria-label="Customer portal"><h3>Customer portal</h3><button onClick={() => onNavigate('availability')}>Live parking</button><button onClick={() => onNavigate('reserve')}>Reserve a spot</button><button onClick={() => onNavigate('lookup')}>My reservation</button></nav>

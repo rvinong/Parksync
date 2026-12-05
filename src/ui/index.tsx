@@ -87,5 +87,5 @@ export const chartTheme = {
   grid: 'rgba(190, 170, 255, .09)',
   axis: { fill: '#8a84a0', fontSize: 11 },
   tooltip: { contentStyle: { background: '#141021', border: '1px solid rgba(190, 170, 255, .22)', borderRadius: 12, color: '#f3f0fb', fontSize: 12 }, labelStyle: { color: '#a49eb6' } },
-  colors: { target: '#f4b350', actual: '#a78bfa', error: '#f2607a', pwm: '#5eead4', temperature: '#fb923c' },
+  colors: { target: '#e2a336', actual: '#a78bfa', error: '#e5484d', pwm: '#5eead4', temperature: '#fb923c' },
 }

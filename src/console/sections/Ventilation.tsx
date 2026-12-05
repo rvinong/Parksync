@@ -27,7 +27,7 @@ type Win = typeof WINDOWS[number][0]
 const MAX_CHART_POINTS = 360
 const ZONE_MIN_C = -55, ZONE_MAX_C = 125 // generous bounds; the DHT11 itself reads 0–50 °C, the top zone covers anything above
 const MAX_ZONES = 6
-const COLOR = { draft: '#d6c9ff', pending: '#f4b350', applied: '#3fd99a' }
+const COLOR = { draft: '#d6c9ff', pending: '#e2a336', applied: '#3fd99a' }
 const MODE_HINT: Record<ControlMode, string> = {
   AUTO: 'Temperature picks the target from the zone table; the Arduino PID holds it.',
   PID: 'You set the target RPM; the Arduino PID loop holds it with these gains.',
@@ -147,7 +147,7 @@ const Charts = memo(function Charts({ draft, pending, markers }: { draft: Applie
     <header className="cv-charts-head">
       <h2>Live response</h2>
       <ul className="cv-key" aria-label="Chart key">
-        <li><i style={{ background: 'repeating-linear-gradient(90deg,#f4b350 0 4px,transparent 4px 7px)' }} />Target (reported)</li>
+        <li><i style={{ background: 'repeating-linear-gradient(90deg,#e2a336 0 4px,transparent 4px 7px)' }} />Target (reported)</li>
         <li><i style={{ background: '#a78bfa' }} />Actual</li>
         {draft && <li><i className="is-guide" style={{ borderColor: COLOR.draft }} />Draft (not sent)</li>}
         {pending && <li><i className="is-guide" style={{ borderColor: COLOR.pending }} />Pending ack</li>}

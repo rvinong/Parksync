@@ -11,9 +11,9 @@ import type { Session } from '../types'
 import '../styles/customer.css'
 
 export default function AccountPage({ session, sessionLoading }: { session: Session | null; sessionLoading: boolean }) {
-  if (sessionLoading) return <div className="ui-page is-narrow"><PageHeader eyebrow="Account" title="Your account." /><Loading label="Checking your session…" /></div>
+  if (sessionLoading) return <div className="ui-page is-narrow"><PageHeader eyebrow="Account" title="Your account" /><Loading label="Checking your session…" /></div>
   if (!session) return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Account" title="Your account." body="Sign in to manage your profile and see your bookings." />
+    <PageHeader eyebrow="Account" title="Your account" body="Sign in to manage your profile and see your bookings." />
     <Card title="You are not signed in">
       <div className="cu-links">
         <a className="ps-btn ps-btn-primary" href="#/login?next=/account"><LogIn size={16} /> Sign in</a>
@@ -32,7 +32,7 @@ function SignedInAccount({ session }: { session: Session }) {
     catch (reason) { notify(reason instanceof Error ? reason.message : 'Could not sign out.', 'error'); setSigningOut(false) }
   }
   return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Account" title="Your account." body={session.email}
+    <PageHeader eyebrow="Account" title="Your account" body={session.email}
       actions={<Button variant="ghost" icon={<LogOut size={16} />} loading={signingOut} onClick={() => void leave()}>Sign out</Button>} />
     <div className="ui-stack">
       {session.demo && <Notice tone="info" title="Demo account">This account is stored in this browser only. Clearing site data removes it.</Notice>}

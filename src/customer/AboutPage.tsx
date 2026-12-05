@@ -17,12 +17,12 @@ const PRINCIPLES: [string, string][] = [
 
 export default function AboutPage() {
   return <div className="ui-page">
-    <PageHeader eyebrow="About PARKSYNC" title="Smart parking, built from the sensor up."
-      body="PARKSYNC is an IoT-enabled smart parking management system that improves parking efficiency through real-time parking detection, digital reservations, intelligent monitoring, and automated environmental control." />
+    <PageHeader eyebrow="About PARKSYNC" title="Parking, built from the sensor up"
+      body="PARKSYNC is an IoT parking management system: real-time bay detection, digital reservations, device monitoring and automated environmental control." />
 
     <section className="cu-section" aria-labelledby="cu-arch">
       <p className="ps-eyebrow">Architecture</p>
-      <h2 id="cu-arch">Four layers, one source of truth.</h2>
+      <h2 id="cu-arch">Four layers, one source of truth</h2>
       <ol className="ps-stack" aria-label="System architecture">
         {STACK.map(([layer, name, body]) => <li key={layer}><small>{layer}</small><b>{name}</b><span>{body}</span></li>)}
       </ol>
@@ -30,7 +30,7 @@ export default function AboutPage() {
 
     <section className="cu-section" aria-labelledby="cu-principles">
       <p className="ps-eyebrow">Principles</p>
-      <h2 id="cu-principles">How the system stays honest.</h2>
+      <h2 id="cu-principles">How the system stays honest</h2>
       <div className="ui-grid cols-3">
         {PRINCIPLES.map(([title, body], i) => <Card key={title} className="cu-principle"><p className="ps-kicker">0{i + 1}</p><h3>{title}</h3><p>{body}</p></Card>)}
       </div>
@@ -38,7 +38,7 @@ export default function AboutPage() {
 
     <section className="cu-section" aria-labelledby="cu-next">
       <p className="ps-eyebrow">Get started</p>
-      <h2 id="cu-next">See it working.</h2>
+      <h2 id="cu-next">See it working</h2>
       <div className="cu-links">
         <a className="ps-btn ps-btn-primary" href="#/live">View live parking <ArrowRight size={16} /></a>
         <a className="ps-btn ps-btn-ghost" href="#/reserve">Reserve a space</a>

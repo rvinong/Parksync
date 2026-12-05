@@ -46,7 +46,7 @@ export function LiveParkingPage({ slots, backendStatus, realtime, syncedAt, onRe
     <header className="ps-lp-head">
       <div>
         <p className="ps-eyebrow">Live parking</p>
-        <h1>Find your space.</h1>
+        <h1>Find your space</h1>
         <p className="ps-head-body">Real-time status for every bay. Physical occupancy and reservation state are tracked separately, so the map tells the truth.</p>
       </div>
       <div className="ps-lp-sync">

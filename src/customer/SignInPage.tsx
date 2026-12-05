@@ -57,7 +57,7 @@ export default function SignInPage({ session, next, mode }: { session: Session |
   }
 
   if (session) return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Account" title="You're signed in." body={<>Signed in as <strong>{session.email}</strong>.</>} />
+    <PageHeader eyebrow="Account" title="You're signed in" body={<>Signed in as <strong>{session.email}</strong>.</>} />
     <Card title="Where to next?">
       <div className="cu-links">
         <a className="ps-btn ps-btn-primary" href="#/reservations"><CalendarClock size={16} /> My reservations</a>

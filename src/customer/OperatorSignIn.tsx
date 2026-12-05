@@ -42,7 +42,7 @@ export default function OperatorSignIn({ session }: { session: Session | null })
   }
 
   return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Operations console" title="Operator sign-in." body="For authorized PARKSYNC staff. Drivers can manage bookings from My reservations instead." />
+    <PageHeader eyebrow="Operations console" title="Operator sign-in" body="For authorized PARKSYNC staff. Drivers can manage bookings from My reservations instead." />
     <div className="cu-auth">
       {session && !session.isAdmin
         ? <Card tone="error">

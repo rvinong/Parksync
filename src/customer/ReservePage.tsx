@@ -131,7 +131,7 @@ export default function ReservePage({ slots, ready, session, preselect }: { slot
   const windowLabel = start && end && !Number.isNaN(start.getTime()) ? `${fmtDate(start.toISOString())} · ${fmtWindow(start.toISOString(), end.toISOString())}` : '—'
 
   return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Reserve" title="Book a parking space." body="Four short steps. You receive a QR code and a six-digit PIN for the entrance when you confirm." />
+    <PageHeader eyebrow="Reserve" title="Book a parking space" body="Four short steps. You receive a QR code and a six-digit PIN for the entrance when you confirm." />
 
     {!ready && <div className="cu-gap"><Notice tone="offline" title="Booking is paused">The parking feed is connecting or offline, so availability is hidden rather than shown out of date. Booking resumes automatically once the feed is live again.</Notice></div>}
 

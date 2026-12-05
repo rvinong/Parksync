@@ -22,7 +22,7 @@ const changeable = (r: Reservation) => r.status === 'PENDING' || r.status === 'C
 
 export default function MyReservationsPage({ session, sessionLoading }: { session: Session | null; sessionLoading: boolean }) {
   return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="My reservations" title="Your bookings." body="Manage bookings on your account, or find any booking with its reservation code and PIN." />
+    <PageHeader eyebrow="My reservations" title="Your bookings" body="Manage bookings on your account, or find any booking with its reservation code and PIN." />
     <div className="ui-stack">
       {sessionLoading ? <Loading label="Checking your session…" />
         : session ? <AccountReservations session={session} />
