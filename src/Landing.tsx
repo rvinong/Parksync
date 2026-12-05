@@ -106,7 +106,7 @@ export default function Landing({ slots, backendStatus, realtime, syncedAt, onNa
     <a className="ps-skip" href="#ps-main">Skip to content</a>
     <LandingNav active={active} feed={feed} onSection={scrollTo} onLive={() => go('availability')} onLookup={() => go('lookup')} onLogin={login} loginLabel={loginLabel} onStart={() => go('reserve')} />
     <main id="ps-main">
-      <Hero slots={liveSlots} summary={summary} feed={feed} ready={ready} reduce={reduce} onReserve={() => go('reserve')} onExplore={() => scrollTo('ps-live')} onLive={() => go('availability')} />
+      <Hero summary={summary} feed={feed} ready={ready} reduce={reduce} onReserve={() => go('reserve')} onExplore={() => scrollTo('ps-live')} onLive={() => go('availability')} />
       <LiveTwin slots={liveSlots} feed={feed} ready={ready} onReserve={slotId => slotId ? navigate(`/reserve?slot=${slotId}`) : go('reserve')} onExplore={() => go('availability')} />
       <HowItWorks />
       <Features slots={liveSlots} ready={ready} feed={feed} onMap={() => scrollTo('ps-live')} onVent={() => scrollTo('ps-ventilation')} onAdmin={toConsole} />
@@ -156,22 +156,9 @@ export function LandingNav({ active, current, feed, onSection, onLive, onLookup,
 
 export function BrandMark() { return <span className="ps-mark" aria-hidden="true"><i /><i /><i /></span> }
 
-function Hero({ slots, summary, feed, ready, reduce, onReserve, onExplore, onLive }: { slots: ParkingSlot[]; summary: ReturnType<typeof summarize>; feed: Feed; ready: boolean; reduce: boolean; onReserve: () => void; onExplore: () => void; onLive: () => void }) {
-  const heroRef = useRef<HTMLElement>(null)
-  const sceneRef = useRef<HTMLDivElement>(null)
-  const inView = useInView(heroRef, '0px', true)
-  useEffect(() => {
-    const hero = heroRef.current, scene = sceneRef.current
-    if (reduce || !hero || !scene || !window.matchMedia('(pointer: fine)').matches) return
-    let raf = 0
-    const onMove = (e: PointerEvent) => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const r = hero.getBoundingClientRect(); scene.style.setProperty('--px', ((e.clientX - r.left) / r.width - 0.5).toFixed(3)); scene.style.setProperty('--py', ((e.clientY - r.top) / r.height - 0.5).toFixed(3)) }) }
-    const onLeave = () => { scene.style.setProperty('--px', '0'); scene.style.setProperty('--py', '0') }
-    hero.addEventListener('pointermove', onMove); hero.addEventListener('pointerleave', onLeave)
-    return () => { cancelAnimationFrame(raf); hero.removeEventListener('pointermove', onMove); hero.removeEventListener('pointerleave', onLeave) }
-  }, [reduce])
-  return <section className={`ps-hero ${inView ? '' : 'is-paused'}`} id="ps-home" ref={heroRef} aria-labelledby="ps-hero-title">
+function Hero({ summary, feed, ready, reduce, onReserve, onExplore, onLive }: { summary: ReturnType<typeof summarize>; feed: Feed; ready: boolean; reduce: boolean; onReserve: () => void; onExplore: () => void; onLive: () => void }) {
+  return <section className="ps-hero" id="ps-home" aria-labelledby="ps-hero-title">
     <div className="ps-hero-atmos" aria-hidden="true" />
-    <div className="ps-hero-scene" aria-hidden="true"><FacilityScene slots={slots} sceneRef={sceneRef} /></div>
     <div className="ps-wrap ps-hero-grid">
       <div className="ps-hero-copy">
         <h1 id="ps-hero-title">Parking,<br /><span>without the uncertainty</span></h1>
@@ -185,41 +172,6 @@ function Hero({ slots, summary, feed, ready, reduce, onReserve, onExplore, onLiv
       <LivePanel summary={summary} feed={feed} ready={ready} reduce={reduce} onLive={onLive} />
     </div>
   </section>
-}
-
-function FacilityScene({ slots, sceneRef }: { slots: ParkingSlot[]; sceneRef: RefObject<HTMLDivElement | null> }) {
-  const north = slots.filter(slot => slot.zone === 'North')
-  const south = slots.filter(slot => slot.zone !== 'North')
-  // shortcut: the hero shows up to 4 bays per row; larger facilities still count fully in the panel and twin, add rows if the lot grows past 8.
-  const cols = Math.min(4, Math.max(2, north.length, south.length))
-  const beacon = slots.find(slot => slot.status === 'AVAILABLE')?.id
-  const row = (items: ParkingSlot[], side: 'north' | 'south') => <div className={`hs-row hs-row-${side}`}>
-    {Array.from({ length: cols }, (_, i) => items[i]).map((slot, i) => <SceneBay key={slot?.id ?? `${side}-${i}`} slot={slot} paint={i + (side === 'south' ? 1 : 0)} beacon={slot?.id === beacon} />)}
-  </div>
-  return <div className="hs" ref={sceneRef} style={{ '--cols': cols } as CSSProperties}>
-    <div className="hs-world">
-      <div className="hs-floor"><i className="hs-pool hs-pool-a" /><i className="hs-pool hs-pool-b" /></div>
-      <div className="hs-wall hs-wall-back"><span className="hs-sign"><BrandMark />PARKSYNC</span><span className="hs-led" /><span className="hs-wall-panels" /></div>
-      <div className="hs-wall hs-wall-right"><span className="hs-led" /><span className="hs-exit">EXIT</span></div>
-      {row(north, 'north')}
-      <div className="hs-lane"><span className="hs-lane-line" /><span className="hs-chevrons"><i /><i /><i /></span></div>
-      {row(south, 'south')}
-      <div className="hs-gate"><span className="hs-gate-post" /><span className="hs-gate-arm" /><span className="hs-gate-sign"><span><b>ENTRY</b>QR · PIN</span></span></div>
-    </div>
-  </div>
-}
-
-function SceneBay({ slot, paint, beacon }: { slot?: ParkingSlot; paint: number; beacon: boolean }) {
-  const tone = slot ? STATUS[slot.status].tone : 'unknown'
-  return <div className={`hs-bay tone-${tone}`}>
-    <span className="hs-bay-glow" />
-    <span className="hs-bay-light" />
-    {slot && <span className="hs-bay-code">{slot.id}</span>}
-    {slot?.status === 'RESERVED' && <span className="hs-bay-word">RESERVED</span>}
-    {slot?.status === 'UNAVAILABLE' && <span className="hs-bay-word">OFFLINE</span>}
-    {slot?.status === 'OCCUPIED' && <Car paint={paint} />}
-    {beacon && slot && <span className="hs-beacon"><span className="hs-beacon-card"><i />{slot.id} · OPEN NOW</span><span className="hs-beacon-beam" /></span>}
-  </div>
 }
 
 function Car({ paint }: { paint: number }) {
@@ -270,7 +222,6 @@ function LiveTwin({ slots, feed, ready, onReserve, onExplore }: { slots: Parking
 
 // The facility map shared by the landing preview and the Live Parking page. `match` dims slots a filter excludes.
 export function Twin({ slots, feed, ready, onReserve, match, reveal = false, showChip = true }: { slots: ParkingSlot[]; feed: Feed; ready: boolean; onReserve: (slotId?: string) => void; match?: (slot: ParkingSlot) => boolean; reveal?: boolean; showChip?: boolean }) {
-  const [mode, setMode] = useState<'3d' | '2d'>(() => typeof window !== 'undefined' && window.matchMedia('(max-width: 640px)').matches ? '2d' : '3d')
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const [hoverId, setHoverId] = useState<string | undefined>()
   const visible = match ? slots.filter(match) : slots
@@ -283,13 +234,12 @@ export function Twin({ slots, feed, ready, onReserve, match, reveal = false, sho
   return <div className="ps-twin" data-reveal={reveal || undefined}>
         <div className="tw-stage">
           <div className="tw-toolbar">
-            <div className="tw-toggle" role="group" aria-label="Map view">{(['3d', '2d'] as const).map(value => <button key={value} aria-pressed={mode === value} onClick={() => setMode(value)}>{value.toUpperCase()}</button>)}</div>
             <ul className="tw-legend" aria-label="Legend">{(Object.keys(STATUS) as SlotStatus[]).map(status => <li key={status} className={`tone-${STATUS[status].tone}`}><i />{STATUS[status].label}</li>)}</ul>
             {showChip && <span className={`ps-chip tone-${feed.tone}`}><i />{feed.chip}</span>}
           </div>
           {!ready ? <div className="tw-empty"><Wifi size={22} /><strong>{feed.tone === 'connecting' ? 'Connecting to live parking…' : 'Live slot data is unavailable right now.'}</strong><span>{feed.tone === 'connecting' ? 'Spaces appear as soon as the parking service responds.' : 'The map stays empty instead of showing outdated spaces.'}</span></div>
             : slots.length === 0 ? <div className="tw-empty"><ParkingSquare size={22} /><strong>No parking spaces are configured yet.</strong></div>
-            : <div className={`tw-viewport is-${mode}`}>
+            : <div className="tw-viewport">
               {visible.length === 0 && <p className="tw-nomatch" role="status">No spaces match this filter.</p>}
               <div className="tw-plane">
                 <p className="tw-zone">North row</p>
