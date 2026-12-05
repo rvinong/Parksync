@@ -1,6 +1,5 @@
-// Shared pieces for the customer pages: access-code display and the reservation fact list.
+// Shared pieces for the customer pages: entry-PIN display and the reservation fact list.
 import type { ReactNode } from 'react'
-import { QRCodeCanvas } from 'qrcode.react'
 import { fmtDate, fmtDateTime, fmtDuration, fmtTime } from '../lib/format'
 import type { Reservation } from '../types'
 import '../styles/customer.css'
@@ -11,10 +10,8 @@ export function fmtWindow(startIso: string, endIso: string) {
   return `${fmtTime(startIso)} – ${sameDay ? fmtTime(endIso) : fmtDateTime(endIso)}`
 }
 
-// QR on a white tile so phone cameras and gate scanners read it reliably on the dark theme.
-export function AccessCodes({ code, access, slotId }: { code: string; access: { pin: string; qrToken: string }; slotId?: string }) {
+export function AccessCodes({ code, access, slotId }: { code: string; access: { pin: string }; slotId?: string }) {
   return <div className="cu-access">
-    <div className="cu-qr"><QRCodeCanvas value={access.qrToken} size={176} level="M" marginSize={1} bgColor="#ffffff" fgColor="#0b0912" title={`Entry QR code for reservation ${code}`} role="img" aria-label={`Entry QR code for reservation ${code}`} /></div>
     <div className="cu-codes">
       <div><span className="cu-code-label">Six-digit PIN</span><strong className="cu-pin" aria-label={`PIN ${access.pin.split('').join(' ')}`}>{access.pin}</strong></div>
       <div><span className="cu-code-label">Reservation code</span><strong className="cu-ref">{code}</strong></div>

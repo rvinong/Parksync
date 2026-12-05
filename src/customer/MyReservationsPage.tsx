@@ -26,7 +26,7 @@ export default function MyReservationsPage({ session, sessionLoading }: { sessio
     <div className="ui-stack">
       {sessionLoading ? <Loading label="Checking your session…" />
         : session ? <AccountReservations session={session} />
-        : <Card title="Sign in to see your bookings" subtitle="Bookings made while signed in are listed here, with access codes you can reissue at any time.">
+        : <Card title="Sign in to see your bookings" subtitle="Bookings made while signed in are listed here, and you can issue a new entry PIN at any time.">
           <div className="cu-links">
             <a className="ps-btn ps-btn-primary" href="#/login?next=/reservations"><LogIn size={16} /> Sign in</a>
             <a className="ps-btn ps-btn-ghost" href="#/login?mode=signup&next=/reservations"><UserPlus size={16} /> Create account</a>
@@ -44,7 +44,7 @@ function AccountReservations({ session }: { session: Session }) {
   const [details, setDetails] = useState<Reservation | null>(null)
   const [toReissue, setToReissue] = useState<Reservation | null>(null)
   const [toCancel, setToCancel] = useState<Reservation | null>(null)
-  const [issued, setIssued] = useState<{ reservation: Reservation; access: { pin: string; qrToken: string } } | null>(null)
+  const [issued, setIssued] = useState<{ reservation: Reservation; access: { pin: string } } | null>(null)
   const [busy, setBusy] = useState(false)
 
   const groups = useMemo(() => {
@@ -64,8 +64,8 @@ function AccountReservations({ session }: { session: Session }) {
     try {
       const access = await reissueAccess(toReissue.id, session.userId)
       setIssued({ reservation: toReissue, access }); setToReissue(null)
-      notify('New access codes issued. Previous codes no longer work.', 'success')
-    } catch (reason) { notify(reason instanceof Error ? reason.message : 'Could not issue new access codes.', 'error') }
+      notify('New PIN issued. The previous PIN no longer works.', 'success')
+    } catch (reason) { notify(reason instanceof Error ? reason.message : 'Could not issue a new PIN.', 'error') }
     finally { setBusy(false) }
   }
   async function cancel() {
@@ -94,7 +94,7 @@ function AccountReservations({ session }: { session: Session }) {
               <Facts items={reservationFacts(r).filter(([label]) => label !== 'Code')} />
               <div className="cu-res-actions">
                 <Button size="sm" variant="subtle" onClick={() => setDetails(r)}>Details</Button>
-                {changeable(r) && <Button size="sm" variant="subtle" icon={<KeyRound size={14} />} onClick={() => setToReissue(r)}>Show access codes</Button>}
+                {changeable(r) && <Button size="sm" variant="subtle" icon={<KeyRound size={14} />} onClick={() => setToReissue(r)}>Get a new PIN</Button>}
                 {changeable(r) && <Button size="sm" variant="subtle" icon={<CalendarX size={14} />} onClick={() => setToCancel(r)}>Cancel reservation</Button>}
               </div>
             </article>)}</div>}
@@ -114,13 +114,13 @@ function AccountReservations({ session }: { session: Session }) {
       </div>}
     </Dialog>
 
-    <ConfirmDialog open={!!toReissue} title="Issue new access codes?" confirmLabel="Issue new codes" busy={busy} onClose={() => !busy && setToReissue(null)} onConfirm={() => void reissue()}
-      body={<>For security only encrypted copies of your codes are stored, so they cannot be shown again. PARKSYNC will issue a new QR code and PIN for {toReissue?.code}; the previous codes stop working immediately.</>} />
+    <ConfirmDialog open={!!toReissue} title="Issue a new PIN?" confirmLabel="Issue new PIN" busy={busy} onClose={() => !busy && setToReissue(null)} onConfirm={() => void reissue()}
+      body={<>For security only an encrypted copy of your PIN is stored, so it cannot be shown again. PARKSYNC will issue a new PIN for {toReissue?.code}; the previous PIN stops working immediately.</>} />
 
     <ConfirmDialog open={!!toCancel} danger title="Cancel this reservation?" confirmLabel="Cancel reservation" busy={busy} onClose={() => !busy && setToCancel(null)} onConfirm={() => void cancel()}
       body={<>Reservation {toCancel?.code} for space {toCancel?.slotId} will be cancelled and the space released for other drivers. This cannot be undone.</>} />
 
-    <Dialog open={!!issued} title="Your new access codes" onClose={() => setIssued(null)} footer={<Button onClick={() => setIssued(null)}>Done</Button>}>
+    <Dialog open={!!issued} title="Your new PIN" onClose={() => setIssued(null)} footer={<Button onClick={() => setIssued(null)}>Done</Button>}>
       {issued && <div className="ui-stack">
         <AccessCodes code={issued.reservation.code} access={issued.access} slotId={issued.reservation.slotId} />
         <Notice tone="warning" title="Save these now">They are shown only once. Previous codes for this booking no longer work.</Notice>
@@ -187,7 +187,7 @@ function LookupCard() {
       {r && <article className="cu-res" aria-label={`Reservation ${r.code}`}>
         <div className="cu-res-head"><h3>{r.code}</h3><ReservationBadge status={r.status} /></div>
         <Facts items={reservationFacts(r, { showContact: true }).filter(([label]) => label !== 'Code')} />
-        <Notice tone="info">The QR code cannot be shown here: only hashed versions of your access codes are stored. Use the codes you saved when booking.</Notice>
+        <Notice tone="info">Your PIN cannot be shown here: only an encrypted version is stored. Use the PIN you saved when booking.</Notice>
         {changeable(r) && <div className="cu-res-actions"><Button size="sm" variant="subtle" icon={<CalendarX size={14} />} onClick={() => setConfirming(true)}>Cancel reservation</Button></div>}
       </article>}
     </div>}

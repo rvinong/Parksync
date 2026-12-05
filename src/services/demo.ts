@@ -49,7 +49,7 @@ const active = (r: Reservation) => ['PENDING', 'CONFIRMED', 'CHECKED_IN'].includ
 const release = (s: DemoState, slotId: string) => { const slot = s.slots.find(x => x.code === slotId); if (slot && !s.reservations.some(r => r.slotId === slotId && active(r))) { slot.hold = false; slot.updated = new Date().toISOString() } }
 
 export const demoOps = {
-  createReservation(input: ReservationInput, access: { pin: string; qrToken: string }, userId: string | null): Reservation {
+  createReservation(input: ReservationInput, access: { pin: string }, userId: string | null): Reservation {
     const start = new Date(input.start).getTime(), end = new Date(input.end).getTime()
     if (!(end > start) || end - start > 24 * 3600e3) fail('INVALID_WINDOW')
     if (start < Date.now() - 15 * 60e3) fail('START_IN_PAST')
@@ -66,10 +66,10 @@ export const demoOps = {
     commit(s => { const t = s.reservations.find(x => x.id === r.id)!; t.status = 'CANCELLED'; t.cancelledAt = new Date().toISOString(); release(s, t.slotId); log(s, 'RESERVATION_CANCELLED', 'INFO', `Reservation ${t.code} cancelled by ${who}`) })
     return true
   },
-  reissue(id: string, userId: string, access: { pin: string; qrToken: string }) {
+  reissue(id: string, userId: string, access: { pin: string }) {
     const r = state.reservations.find(x => x.id === id && x.userId === userId && ['PENDING', 'CONFIRMED'].includes(x.status))
     if (!r) return false
-    commit(s => { s.reservations.find(x => x.id === id)!.access = access; log(s, 'ACCESS_CODES_REISSUED', 'INFO', `Access codes reissued for ${r.code}`) })
+    commit(s => { s.reservations.find(x => x.id === id)!.access = access; log(s, 'ACCESS_CODES_REISSUED', 'INFO', `Entry PIN reissued for ${r.code}`) })
     return true
   },
   setReservationStatus(id: string, next: ReservationStatus) {

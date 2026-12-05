@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import {
   Activity, ArrowDown, ArrowRight, BarChart3, Bell, Check, CircleDot, Cpu, Fan, Gauge, KeyRound, Lock, Menu,
-  ParkingSquare, QrCode, Search, Settings, Thermometer, Ticket, Wifi, X,
+  ParkingSquare, Search, Settings, Thermometer, Ticket, Wifi, X,
 } from 'lucide-react'
 import { useDemoTelemetry } from './hooks/useDemoTelemetry'
 import type { RealtimeState } from './hooks/useSupabaseParking'
@@ -275,7 +275,7 @@ export function Twin({ slots, feed, ready, onReserve, match, reveal = false, sho
               <div className="tw-plane">
                 <p className="tw-zone">North row</p>
                 {north.length > 0 && <div className="tw-row">{north.map(bay)}</div>}
-                <div className="tw-lane"><b className="tw-entry">Entry · QR / PIN</b><span className="tw-arrows" aria-hidden="true"><i /><i /><i /></span><b className="tw-exit">Exit</b></div>
+                <div className="tw-lane"><b className="tw-entry">Entry · PIN</b><span className="tw-arrows" aria-hidden="true"><i /><i /><i /></span><b className="tw-exit">Exit</b></div>
                 {south.length > 0 && <div className="tw-row tw-row-south">{south.map((slot, i) => bay(slot, i + 1))}</div>}
                 <p className="tw-zone">South row</p>
               </div>
@@ -303,7 +303,7 @@ function HowItWorks() {
   const steps = [
     { n: '01', title: 'Find', body: 'Check real-time parking availability before you leave.', icon: Search },
     { n: '02', title: 'Reserve', body: 'Select a parking space and your reservation time.', icon: Ticket },
-    { n: '03', title: 'Verify', body: 'Confirm your reservation at the entrance with your QR code or PIN.', icon: QrCode },
+    { n: '03', title: 'Verify', body: 'Enter your six-digit PIN on the keypad at the entrance.', icon: KeyRound },
     { n: '04', title: 'Park', body: 'Drive in and park with confidence. Your space is waiting.', icon: ParkingSquare },
   ]
   return <section className="ps-section ps-how" id="ps-how" aria-labelledby="ps-how-title">
@@ -343,11 +343,10 @@ function Features({ slots, ready, feed, onMap, onVent, onAdmin }: { slots: Parki
         <article className="ps-feat-big ps-feat-res" data-reveal>
           <span className="ps-feat-n">02</span>
           <Ticket size={22} className="ps-feat-icon" />
-          <h3>Reservations with QR and PIN</h3>
-          <p>Book online, get a QR code and a six-digit PIN, and the bay is held until you arrive.</p>
+          <h3>Reservations with a PIN</h3>
+          <p>Book online, get a six-digit PIN, and the bay is held until you arrive.</p>
           <div className="ps-ticket" aria-hidden="true">
             <div><small>Reservation</small><b>PS-•••••</b><small>Entry PIN</small><b className="ps-ticket-pin"><KeyRound size={14} /> •••  •••</b></div>
-            <span className="ps-ticket-qr"><QrCode size={58} strokeWidth={1.3} /></span>
           </div>
         </article>
       </div>

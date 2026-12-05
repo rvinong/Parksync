@@ -23,10 +23,10 @@ export function friendlyError(reason: unknown) {
 }
 const unwrap = <T,>({ data, error }: { data: T; error: unknown }) => { if (error) throw new Error(friendlyError(error)); return data }
 
-// Crypto-random six-digit PIN and QR token, generated client-side and stored only as hashes server-side.
+// Crypto-random six-digit PIN, generated client-side and stored only as a hash server-side.
 export function newAccessCodes() {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000
-  return { pin: String(n), qrToken: `psync-${crypto.randomUUID()}` }
+  return { pin: String(n) }
 }
 
 export async function createReservation(input: ReservationInput, userId: string | null): Promise<Reservation> {
@@ -34,7 +34,7 @@ export async function createReservation(input: ReservationInput, userId: string 
     const access = newAccessCodes()
     try {
       if (!supabase) return demoOps.createReservation(input, access, userId)
-      const data = unwrap(await supabase.rpc('create_reservation', { p_customer_name: input.customer, p_contact_number: input.contact, p_vehicle_plate: input.plate || null, p_parking_slot_code: input.slotId, p_reservation_date: input.start.slice(0, 10), p_start_time: input.start, p_end_time: input.end, p_pin: access.pin, p_qr_token: access.qrToken })) as { reservation: Row }
+      const data = unwrap(await supabase.rpc('create_reservation', { p_customer_name: input.customer, p_contact_number: input.contact, p_vehicle_plate: input.plate || null, p_parking_slot_code: input.slotId, p_reservation_date: input.start.slice(0, 10), p_start_time: input.start, p_end_time: input.end, p_pin: access.pin })) as { reservation: Row }
       return { ...toReservation(data.reservation), contact: input.contact, access }
     } catch (reason) {
       // A PIN clash with another active booking is the only retryable failure.
@@ -59,8 +59,8 @@ export async function cancelMyReservation(id: string, userId: string) {
 }
 export async function reissueAccess(id: string, userId: string) {
   const access = newAccessCodes()
-  const ok = !supabase ? demoOps.reissue(id, userId, access) : unwrap(await supabase.rpc('reissue_reservation_access', { p_reservation_id: id, p_pin: access.pin, p_qr_token: access.qrToken })) as boolean
-  if (!ok) throw new Error('Access codes can only be reissued for upcoming reservations on your account.')
+  const ok = !supabase ? demoOps.reissue(id, userId, access) : unwrap(await supabase.rpc('reissue_reservation_access', { p_reservation_id: id, p_pin: access.pin })) as boolean
+  if (!ok) throw new Error('A new PIN can only be issued for upcoming reservations on your account.')
   return access
 }
 

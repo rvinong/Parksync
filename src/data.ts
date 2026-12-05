@@ -13,7 +13,7 @@ export const demoSlots = (): DemoSlotRow[] => [
 ]
 
 export const demoReservations = (): Reservation[] => [
-  { id: 'demo-48291', code: 'PS-48291', customer: 'Maya Santos', contact: 'maya.santos@email.com', plate: 'NCR 4821', slotId: 'A3', start: hoursFromNow(1.5), end: hoursFromNow(3.5), status: 'CONFIRMED', createdAt: minutesAgo(140), userId: null, access: { pin: '731942', qrToken: 'demo-qr-48291-7k3x-000000' } },
+  { id: 'demo-48291', code: 'PS-48291', customer: 'Maya Santos', contact: 'maya.santos@email.com', plate: 'NCR 4821', slotId: 'A3', start: hoursFromNow(1.5), end: hoursFromNow(3.5), status: 'CONFIRMED', createdAt: minutesAgo(140), userId: null, access: { pin: '731942' } },
   { id: 'demo-48276', code: 'PS-48276', customer: 'Ethan Cruz', contact: 'ethan.c@email.com', plate: 'ABC 2019', slotId: 'A2', start: minutesAgo(70), end: hoursFromNow(1), status: 'CHECKED_IN', createdAt: minutesAgo(190), checkedInAt: minutesAgo(62), userId: null },
   { id: 'demo-48190', code: 'PS-48190', customer: 'Lia Mendoza', contact: 'lia.m@email.com', slotId: 'A4', start: minutesAgo(1500), end: minutesAgo(1320), status: 'COMPLETED', createdAt: minutesAgo(1700), completedAt: minutesAgo(1320), userId: null },
 ]

@@ -1,5 +1,5 @@
 // PARKSYNC hardware gateway. The ESP32 is the only caller: it relays Arduino telemetry and sensor readings, polls for
-// operator commands, acknowledges them after the Arduino applies them, and asks whether a QR/PIN may open the gate.
+// operator commands, acknowledges them after the Arduino applies them, and asks whether a PIN may open the gate.
 // The Arduino keeps the PID loop and gate actuation local; nothing here computes control output.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 
@@ -99,9 +99,8 @@ Deno.serve(async request => {
         return json({ ok: true })
       }
       case 'verify_access': {
-        const qr = typeof body.qr_token === 'string' ? body.qr_token : null
         const pin = typeof body.pin === 'string' && /^[0-9]{6}$/.test(body.pin) ? body.pin : null
-        const { data, error } = await supabase.rpc('verify_reservation_access', { p_qr_token: qr, p_pin: qr ? null : pin })
+        const { data, error } = await supabase.rpc('verify_reservation_access', { p_pin: pin })
         if (error) throw error
         return json(data)
       }

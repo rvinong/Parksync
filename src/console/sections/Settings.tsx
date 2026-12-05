@@ -65,7 +65,7 @@ export default function Settings({ ctx }: { ctx: ConsoleContext }) {
       <Card title="Facility rules">
         <dl className="co-dl">
           <div><dt>Spaces</dt><dd>{ctx.parkingReady ? `${ctx.slots.length} configured${zones.length ? ` · ${zones.map(z => `${z} row`).join(', ')}` : ''}` : '—'}</dd></div>
-          <div><dt>Arrival grace</dt><dd>QR/PIN accepted from 15 minutes before the booked start until the booking ends</dd></div>
+          <div><dt>Arrival grace</dt><dd>PIN accepted from 15 minutes before the booked start until the booking ends</dd></div>
           <div><dt>Booking length</dt><dd>Up to 24 hours per reservation</dd></div>
           <div><dt>Per space</dt><dd>One active reservation per space at a time</dd></div>
           <div><dt>Maintenance</dt><dd>Blocks new bookings; never overwrites sensor occupancy</dd></div>

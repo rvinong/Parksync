@@ -131,7 +131,7 @@ export default function ReservePage({ slots, ready, session, preselect }: { slot
   const windowLabel = start && end && !Number.isNaN(start.getTime()) ? `${fmtDate(start.toISOString())} · ${fmtWindow(start.toISOString(), end.toISOString())}` : '—'
 
   return <div className="ui-page is-narrow">
-    <PageHeader eyebrow="Reserve" title="Book a parking space" body="Four short steps. You receive a QR code and a six-digit PIN for the entrance when you confirm." />
+    <PageHeader eyebrow="Reserve" title="Book a parking space" body="Four short steps. You receive a six-digit PIN for the entrance when you confirm." />
 
     {!ready && <div className="cu-gap"><Notice tone="offline" title="Booking is paused">The parking feed is connecting or offline, so availability is hidden rather than shown out of date. Booking resumes automatically once the feed is live again.</Notice></div>}
 
@@ -221,9 +221,9 @@ function Confirmation({ reservation: r, session, onAnother }: { reservation: Res
   return <div className="ui-page is-narrow">
     <PageHeader eyebrow="Reservation confirmed" title={<>Space {r.slotId} is yours.</>} body={`${fmtDate(r.start)} · ${fmtWindow(r.start, r.end)}`} />
     <div className="ui-stack">
-      <Card title="Your access codes" subtitle="Present these at the entrance when you arrive." tone="ok">
-        {r.access ? <AccessCodes code={r.code} access={r.access} slotId={r.slotId} /> : <Notice tone="warning">Access codes were not returned. Find this booking under My reservations.</Notice>}
-        <div className="cu-gap-top"><Notice tone="warning" title="Save these now">They are shown only once: PARKSYNC stores encrypted (hashed) versions only, so the QR code and PIN cannot be displayed again.{session ? ' You can issue new codes from My reservations if you lose them.' : ' Keep the reservation code and PIN — you need both to find or cancel this booking as a guest.'}</Notice></div>
+      <Card title="Your entry PIN" subtitle="Enter it on the keypad at the entrance when you arrive." tone="ok">
+        {r.access ? <AccessCodes code={r.code} access={r.access} slotId={r.slotId} /> : <Notice tone="warning">The PIN was not returned. Find this booking under My reservations.</Notice>}
+        <div className="cu-gap-top"><Notice tone="warning" title="Save these now">The PIN is shown only once: PARKSYNC stores an encrypted (hashed) version only, so it cannot be displayed again.{session ? ' You can issue new codes from My reservations if you lose them.' : ' Keep the reservation code and PIN — you need both to find or cancel this booking as a guest.'}</Notice></div>
       </Card>
       <Card title="Booking details">
         <Facts items={[

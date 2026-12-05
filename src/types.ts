@@ -33,8 +33,8 @@ export interface Reservation {
   checkedInAt?: string | null
   completedAt?: string | null
   cancelledAt?: string | null
-  // Plain access codes exist only right after booking or a reissue; the database keeps hashes only.
-  access?: { pin: string; qrToken: string }
+  // The plain PIN exists only right after booking or a reissue; the database keeps its hash only.
+  access?: { pin: string }
 }
 
 export interface ReservationInput { customer: string; contact: string; plate?: string; slotId: string; start: string; end: string }

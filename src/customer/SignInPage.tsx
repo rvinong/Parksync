@@ -70,7 +70,7 @@ export default function SignInPage({ session, next, mode }: { session: Session |
   const signup = mode === 'signup'
   return <div className="ui-page is-narrow">
     <PageHeader eyebrow={signup ? 'Create account' : 'Sign in'} title={signup ? 'Create your account.' : 'Welcome back.'}
-      body={signup ? 'Keep your bookings in one place and reissue access codes whenever you need them.' : 'Sign in to see your bookings and manage your account.'} />
+      body={signup ? 'Keep your bookings in one place and issue a new entry PIN whenever you need one.' : 'Sign in to see your bookings and manage your account.'} />
     <div className="cu-auth">
       <Segmented label="Choose sign in or create account" options={MODES} value={mode} onChange={switchMode} />
       <Card>

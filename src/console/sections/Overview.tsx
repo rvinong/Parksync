@@ -18,7 +18,7 @@ const LINK: Record<Link, { tone: Tone; label: string }> = {
 }
 const SEVERITY: Record<LogEntry['severity'], Tone> = { INFO: 'demo', SUCCESS: 'ok', WARNING: 'held', ERROR: 'busy' }
 const DEVICES: { id: DeviceStatus['deviceId']; label: string; role: string }[] = [
-  { id: 'esp32-gateway', label: 'ESP32 gateway', role: 'Wi-Fi, QR/PIN verification, telemetry upload' },
+  { id: 'esp32-gateway', label: 'ESP32 gateway', role: 'Wi-Fi, PIN verification, telemetry upload' },
   { id: 'arduino-uno', label: 'Arduino Uno', role: 'Fan PID loop, barrier actuation' },
 ]
 const ACTIVE = new Set(['PENDING', 'CONFIRMED', 'CHECKED_IN'])

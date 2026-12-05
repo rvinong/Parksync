@@ -1,6 +1,6 @@
 # PARKSYNC
 
-IoT smart-parking platform: public site, customer portal (live parking, reservations with QR/PIN access, optional accounts) and an operator console (parking, reservations, entrance, IoT monitoring, ventilation/PID control, analytics). React + Vite + TypeScript on Supabase (PostgreSQL, Auth, Realtime, Edge Functions), with an ESP32 gateway and an Arduino Uno controller.
+IoT smart-parking platform: public site, customer portal (live parking, reservations with PIN access, optional accounts) and an operator console (parking, reservations, entrance, IoT monitoring, ventilation/PID control, analytics). React + Vite + TypeScript on Supabase (PostgreSQL, Auth, Realtime, Edge Functions), with an ESP32 gateway and an Arduino Uno controller.
 
 ## Run locally
 
@@ -19,7 +19,7 @@ Without Supabase variables the app runs in **Demo mode**: a local backend in you
 | --- | --- |
 | `#/` | Landing page |
 | `#/live` | Live parking (map, search, filters, slot details) |
-| `#/reserve?slot=A1` | Reservation journey → QR code + six-digit PIN |
+| `#/reserve?slot=A1` | Reservation journey → six-digit PIN |
 | `#/reservations` | My reservations (account) and code + PIN lookup (guests) |
 | `#/account`, `#/login` | Customer account, sign in / create account |
 | `#/console/<section>` | Operator console (admins only): overview, parking, reservations, access, iot, ventilation, analytics, logs, settings |
@@ -42,6 +42,7 @@ The service-role key and the hardware token never go in the frontend; they are E
    3. `supabase/migrations/20261203000200_platform_unification.sql`
    4. `supabase/migrations/20261204000100_telemetry_humidity.sql` (DHT11 humidity)
    5. `supabase/migrations/20261204000200_fan_rpm_range_and_gain_precision.sql` (500–18000 rpm, gains to 6 decimals)
+   6. `supabase/migrations/20261205000100_pin_only_access.sql` (entry by PIN only)
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:
@@ -59,7 +60,7 @@ The service-role key and the hardware token never go in the frontend; they are E
 ## Security model
 
 - Row Level Security on every table. Anonymous visitors can read slot availability only.
-- Customers read only their own reservations (`user_id = auth.uid()`); PIN/QR are stored as SHA-256 hashes and are not readable through the API.
+- Customers read only their own reservations (`user_id = auth.uid()`); PINs are stored as SHA-256 hashes and are not readable through the API.
 - Guests reach a booking with code + PIN via `lookup_reservation` / `cancel_reservation`.
 - Operator actions (`admin_set_reservation_status`, `admin_set_slot_enabled`, `queue_hardware_command`, `apply_controller_config`) check `is_admin()` server-side, validate input ranges, and write `system_logs`. Hiding buttons is not the security boundary.
 - Gateway-only functions (`ingest_slot_reading`, `verify_reservation_access`) are executable by the service role only.
@@ -79,7 +80,7 @@ The service-role key and the hardware token never go in the frontend; they are E
 | `slot_reading` | `slot_code`, `vehicle_detected` or `readings: [...]` | Updates physical occupancy (never the reservation hold) |
 | `poll_commands` | — | Returns pending commands; expires ones older than 2 minutes |
 | `ack_command` | `command_id`, `ok`, `result`, `error` | Marks a command ACKNOWLEDGED / FAILED — the UI only shows a change as applied after this |
-| `verify_access` | `qr_token` or `pin` | Checks a CONFIRMED reservation within its window (from 15 min before start), checks it in, logs, returns `{ granted, slot_code }`; the Arduino opens the barrier locally |
+| `verify_access` | `pin` | Checks a CONFIRMED reservation within its window (from 15 min before start), checks it in, logs, returns `{ granted, slot_code }`; the Arduino opens the barrier locally |
 | `report_error` | `device_id`, `error` | Records a device fault |
 
 Command types: `SET_CONFIG` (mode, target_rpm, kp, ki, kd, pwm, auto_thresholds), `SET_FAN` (enabled), `GATE` (OPEN/CLOSE/LOCK/UNLOCK), plus legacy `SET_RPM`, `SET_GAINS`, `SET_MODE`, `SET_PWM`.

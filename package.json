@@ -13,7 +13,6 @@
     "@supabase/supabase-js": "^2.119.2",
     "@vitejs/plugin-react": "latest",
     "lucide-react": "latest",
-    "qrcode.react": "latest",
     "react": "latest",
     "react-dom": "latest",
     "recharts": "latest",

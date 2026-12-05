@@ -15,7 +15,7 @@ type GateAction = 'OPEN' | 'CLOSE' | 'LOCK' | 'UNLOCK'
 const GATE: { action: GateAction; label: string; icon: typeof DoorOpen; confirm?: string }[] = [
   { action: 'OPEN', label: 'Open', icon: DoorOpen },
   { action: 'CLOSE', label: 'Close', icon: DoorClosed },
-  { action: 'LOCK', label: 'Lock', icon: Lock, confirm: 'This queues a LOCK command for the Arduino, intended to keep the barrier shut — including for drivers with a valid QR code or PIN — until an UNLOCK is sent. Acknowledgement only confirms the Arduino accepted it.' },
+  { action: 'LOCK', label: 'Lock', icon: Lock, confirm: 'This queues a LOCK command for the Arduino, intended to keep the barrier shut — including for drivers with a valid PIN — until an UNLOCK is sent. Acknowledgement only confirms the Arduino accepted it.' },
   { action: 'UNLOCK', label: 'Unlock', icon: LockOpen, confirm: 'This queues an UNLOCK command so the Arduino can open the barrier again for verified arrivals and operator commands. Acknowledgement only confirms the Arduino accepted it.' },
 ]
 const simulated = hardwareSource === 'simulated'
@@ -29,7 +29,7 @@ const LINK: Record<Link, { tone: Tone; label: string }> = {
   online: { tone: 'ok', label: 'Online' }, stale: { tone: 'held', label: 'Stale' }, offline: { tone: 'busy', label: 'Offline' },
   never: { tone: 'off', label: 'Never seen' }, simulated: { tone: 'demo', label: 'Simulated' },
 }
-const VERIFY_EVENTS = new Set(['QR_VERIFIED', 'PIN_VERIFIED', 'ACCESS_DENIED', 'RESERVATION_CHECKED_IN'])
+const VERIFY_EVENTS = new Set(['PIN_VERIFIED', 'ACCESS_DENIED', 'RESERVATION_CHECKED_IN'])
 const SEVERITY: Record<LogEntry['severity'], Tone> = { INFO: 'demo', SUCCESS: 'ok', WARNING: 'held', ERROR: 'busy' }
 const actionOf = (c: HardwareCommand) => String(c.payload?.action ?? '—')
 
@@ -100,7 +100,7 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
     <PageHeader eyebrow="Operations" title="Entrance & access" body="Queue barrier commands, follow their acknowledgement, and review verification activity at the entrance." />
 
     <Notice tone="info" title="How entrance verification works">
-      The ESP32 at the entrance reads the driver's QR code or PIN and verifies it through the hardware gateway (an Edge Function holding the gateway token). Only a confirmed reservation inside its window — from 15 minutes before start until end — is accepted and checked in. The Arduino actuates the barrier locally.
+      The ESP32 at the entrance takes the driver's PIN on its keypad and verifies it through the hardware gateway (an Edge Function holding the gateway token). Only a confirmed reservation inside its window — from 15 minutes before start until end — is accepted and checked in. The Arduino actuates the barrier locally.
     </Notice>
 
     <div className="ui-grid cols-2">
@@ -122,7 +122,7 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
         </div>
       </Card>
 
-      <Card title="Manual check-in" subtitle="For a driver whose QR code or PIN cannot be read. This only updates the reservation; open the gate separately if needed.">
+      <Card title="Manual check-in" subtitle="For a driver who cannot enter their PIN. This only updates the reservation; open the gate separately if needed.">
         <div className="ui-stack">
           <form className="co-toolbar" style={{ marginBottom: 0 }} onSubmit={find}>
             <Field label="Reservation code">{id => <input id={id} value={code} onChange={e => { setCode(e.target.value); setLookup(null) }} placeholder="PS-XXXXX" autoComplete="off" spellCheck={false} />}</Field>
@@ -161,7 +161,7 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
         </table></div>}
     </Card>
 
-    <Card title="Verification activity" subtitle="QR and PIN results from the entrance, plus check-ins from the console.">
+    <Card title="Verification activity" subtitle="PIN results from the entrance, plus check-ins from the console.">
       {logs.loading && !logs.data ? <Loading label="Loading activity…" />
         : logs.error && !logs.data ? <Notice tone="error" title="Could not load activity">{logs.error}</Notice>
         : events.length === 0 ? <EmptyState title="No verification activity yet" body="Entrance verifications and check-ins are recorded here." />
