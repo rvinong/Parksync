@@ -19,8 +19,8 @@ export const demoReservations = (): Reservation[] => [
 ]
 
 export const defaultAutoZones: AutoZone[] = [
-  { maxCelsius: 28, rpm: 1200 },
-  { maxCelsius: 32, rpm: 2500 },
-  { maxCelsius: 35, rpm: 3000 },
-  { maxCelsius: 125, rpm: 3500 },
+  { maxCelsius: 28, rpm: 8000 },
+  { maxCelsius: 32, rpm: 10000 },
+  { maxCelsius: 35, rpm: 12000 },
+  { maxCelsius: 125, rpm: 14000 },
 ]

@@ -16,7 +16,7 @@ import { fmtAgo, fmtDateTime, fmtNumber, fmtTimeSec } from '../../lib/format'
 import type { ControllerConfig, Experiment, ExperimentMetrics, HardwareCommand, TelemetryPoint } from '../../types'
 import { CommandTracker } from '../iot/commands'
 import { CHART_TITLES, ChartLegend, LEGENDS, ModeChart, TelemetryChart, type ChartKind } from '../iot/charts'
-import { EXPERIMENT_LABEL, EXPERIMENT_TONE, GAIN_MAX, MAX_PWM, RPM_MAX, RPM_MIN, dutyPct } from '../iot/util'
+import { EXPERIMENT_LABEL, EXPERIMENT_TONE, GAIN_DECIMALS, GAIN_MAX, MAX_PWM, RPM_MAX, RPM_MIN, dutyPct } from '../iot/util'
 
 const simulated = hardwareSource === 'simulated'
 const subscribeExperiments = (fn: () => void) => hardwareSource === 'live' ? channel('pid_experiments', fn) : demo.subscribe(fn)
@@ -100,14 +100,14 @@ function validateCreate(d: CreateDraft) {
   for (const k of ['kp', 'ki', 'kd'] as const) {
     const n = parse(gains[k])
     if (!Number.isFinite(n) || n < 0 || n > GAIN_MAX) errors[k] = `Number from 0 to ${GAIN_MAX}`
-    else if (decimals(gains[k]) > 4) errors[k] = 'At most 4 decimal places'
+    else if (decimals(gains[k]) > GAIN_DECIMALS) errors[k] = `At most ${GAIN_DECIMALS} decimal places`
   }
   if (d.notes.length > 500) errors.notes = 'At most 500 characters'
   return { errors, ok: Object.keys(errors).length === 0, value: { name, controller: d.controller, target: t, kp: parse(gains.kp), ki: parse(gains.ki), kd: parse(gains.kd), notes: d.notes.trim() } }
 }
 
 function CreateForm({ config, onCreated }: { config: ControllerConfig | null; onCreated: () => void }) {
-  const blank: CreateDraft = { name: '', controller: 'PID', target: '2500', kp: '0.82', ki: '0.18', kd: '0.04', notes: '' }
+  const blank: CreateDraft = { name: '', controller: 'PID', target: '12000', kp: '0.0015', ki: '0.00005', kd: '0', notes: '' }
   const [d, setD] = useState<CreateDraft>(blank)
   const [touched, setTouched] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -122,12 +122,12 @@ function CreateForm({ config, onCreated }: { config: ControllerConfig | null; on
     finally { setBusy(false) }
   }
   const gainInput = (k: 'kp' | 'ki' | 'kd', label: string, locked: boolean) => <Field label={label} error={locked ? undefined : show(k)} hint={locked ? `Fixed at 0 for a ${d.controller} controller` : `0–${GAIN_MAX}`}>
-    {id => <input id={id} type="number" inputMode="decimal" min={0} max={GAIN_MAX} step={0.01} value={locked ? '0' : d[k]} disabled={locked} aria-invalid={!locked && !!show(k)} onChange={e => setD({ ...d, [k]: e.target.value })} />}
+    {id => <input id={id} type="number" inputMode="decimal" min={0} max={GAIN_MAX} step="any" value={locked ? '0' : d[k]} disabled={locked} aria-invalid={!locked && !!show(k)} onChange={e => setD({ ...d, [k]: e.target.value })} />}
   </Field>
   return <Card className="ci-card" title="New experiment" subtitle="Saved as a draft. Starting it records a step response at these gains."
     actions={config && <Button variant="subtle" size="sm" type="button" onClick={() => setD({ ...d, target: String(config.targetRpm), kp: String(config.kp), ki: String(config.ki), kd: String(config.kd) })}>Copy stored gains</Button>}>
     <form onSubmit={e => void submit(e)} noValidate className="ui-stack">
-      <Field label="Name" error={show('name')}>{id => <input id={id} value={d.name} maxLength={120} placeholder="e.g. PI step 1500 → 2500" onChange={e => setD({ ...d, name: e.target.value })} />}</Field>
+      <Field label="Name" error={show('name')}>{id => <input id={id} value={d.name} maxLength={120} placeholder="e.g. PI step 8000 → 12000" onChange={e => setD({ ...d, name: e.target.value })} />}</Field>
       <div className="ui-field"><span className="ui-field-hint" style={{ color: 'var(--muted)', fontWeight: 600, fontSize: 13 }}>Controller type</span>
         <Segmented label="Controller type" options={CONTROLLERS} value={d.controller} onChange={controller => setD({ ...d, controller })} />
         <span className="ui-field-hint">{d.controller === 'P' ? 'Proportional only: Ki and Kd are forced to 0.' : d.controller === 'PI' ? 'Proportional + integral: Kd is forced to 0.' : 'Full PID: all three gains are used.'}</span>

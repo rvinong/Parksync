@@ -6,7 +6,7 @@ import type { ControllerConfig, Experiment, HardwareCommand, LogEntry, Reservati
 interface DemoAccount { id: string; email: string; password: string; fullName: string | null; phone: string | null; isAdmin: boolean }
 interface DemoState { slots: DemoSlotRow[]; reservations: Reservation[]; logs: LogEntry[]; commands: HardwareCommand[]; experiments: Experiment[]; config: ControllerConfig; accounts: DemoAccount[]; fanEnabled: boolean; sessionUserId: string | null }
 
-const KEY = 'parksync:demo:v2'
+const KEY = 'parksync:demo:v3'
 export const DEMO_OPERATOR = { email: 'operator@parksync.demo', password: 'demo-operator' }
 
 function seed(): DemoState {
@@ -17,7 +17,7 @@ function seed(): DemoState {
     logs: [{ id: 'log-seed', timestamp: now, type: 'DEMO_STARTED', severity: 'INFO', description: 'Demo backend initialised in this browser' }],
     commands: [],
     experiments: [],
-    config: { mode: 'AUTO', targetRpm: 2500, kp: 0.82, ki: 0.18, kd: 0.04, manualPwm: 0, autoZones: defaultAutoZones, updatedAt: null },
+    config: { mode: 'AUTO', targetRpm: 12000, kp: 0.0015, ki: 0.00005, kd: 0, manualPwm: 0, autoZones: defaultAutoZones, updatedAt: null },
     accounts: [{ id: 'demo-operator', email: DEMO_OPERATOR.email, password: DEMO_OPERATOR.password, fullName: 'Demo Operator', phone: null, isAdmin: true }],
     sessionUserId: null,
     fanEnabled: true,

@@ -6,7 +6,8 @@ import { STALE_AFTER_MS } from '../../services/hardware'
 
 export const MAX_PWM = 255
 export const RPM_MIN = 500
-export const RPM_MAX = 4000
+export const RPM_MAX = 18000
+export const GAIN_DECIMALS = 6 // firmware stores gains in millionths
 export const GAIN_MAX = 100
 
 export const dutyPct = (pwm: number) => Math.round((pwm / MAX_PWM) * 100)

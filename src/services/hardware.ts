@@ -59,7 +59,7 @@ export async function fetchControllerConfig(): Promise<ControllerConfig> {
   if (hardwareSource === 'simulated' || !supabase) return demo.get().config
   const { data, error } = await supabase.from('pid_config').select('kp, ki, kd, target_rpm, control_mode, manual_pwm, auto_thresholds, updated_at').order('updated_at', { ascending: false }).limit(1).maybeSingle()
   if (error) throw new Error(error.message)
-  if (!data) return { mode: 'AUTO', targetRpm: 2500, kp: 0.82, ki: 0.18, kd: 0.04, manualPwm: 0, autoZones: defaultAutoZones, updatedAt: null }
+  if (!data) return { mode: 'AUTO', targetRpm: 12000, kp: 0.0015, ki: 0.00005, kd: 0, manualPwm: 0, autoZones: defaultAutoZones, updatedAt: null }
   const zones = (data.auto_thresholds as { max_celsius: number; rpm: number }[] | null)?.map(z => ({ maxCelsius: Number(z.max_celsius), rpm: Number(z.rpm) }))
   return { mode: data.control_mode, targetRpm: data.target_rpm, kp: Number(data.kp), ki: Number(data.ki), kd: Number(data.kd), manualPwm: data.manual_pwm, autoZones: zones?.length ? zones : defaultAutoZones, updatedAt: data.updated_at }
 }

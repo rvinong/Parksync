@@ -17,7 +17,7 @@ import { STALE_AFTER_MS, applyControllerConfig, fetchCommands, fetchControllerCo
 import { fmtAgo, fmtDateTime, fmtNumber, fmtTimeSec } from '../../lib/format'
 import type { AutoZone, ControlMode, ControllerConfig, HardwareCommand, TelemetryPoint } from '../../types'
 import { CHART_TITLES, TelemetryChart, type ChartGuide, type ChartMarker } from '../iot/charts'
-import { GAIN_MAX, MAX_PWM, RPM_MAX, RPM_MIN, dutyPct, fmtSeconds, sampleAge } from '../iot/util'
+import { GAIN_DECIMALS, GAIN_MAX, MAX_PWM, RPM_MAX, RPM_MIN, dutyPct, fmtSeconds, sampleAge } from '../iot/util'
 
 const simulated = hardwareSource === 'simulated'
 const device = simulated ? 'simulator' : 'Arduino'
@@ -54,7 +54,7 @@ function validate(d: Draft): Validation {
   for (const k of ['kp', 'ki', 'kd'] as const) {
     const n = parse(d[k])
     if (!Number.isFinite(n) || n < 0 || n > GAIN_MAX) errors[k] = `0–${GAIN_MAX}`
-    else if (decimals(d[k]) > 4) errors[k] = 'Max 4 decimals'
+    else if (decimals(d[k]) > GAIN_DECIMALS) errors[k] = `Max ${GAIN_DECIMALS} decimals`
   }
   const p = int(d.manualPwm, 0, MAX_PWM, ''); if (p) errors.manualPwm = p
   const zoneErrors = d.zones.map(() => ({} as { maxCelsius?: string; rpm?: string }))
@@ -102,8 +102,8 @@ const Readouts = memo(function Readouts() {
   const { age, stale } = sampleAge(latest, now)
   const cells: [string, string, string?, string?][] = latest ? [
     ['Actual', fmtNumber(latest.actual), 'rpm', stale ? 'off' : 'demo'],
-    ['Target', fmtNumber(latest.target), 'rpm'],
-    ['Error', `${latest.error > 0 ? '+' : ''}${fmtNumber(latest.error)}`, 'rpm', stale ? 'off' : Math.abs(latest.error) <= Math.max(50, latest.target * 0.05) ? 'ok' : 'held'],
+    ['Target', latest.mode === 'MANUAL' ? '—' : fmtNumber(latest.target), 'rpm'],
+    ['Error', latest.mode === 'MANUAL' ? '—' : `${latest.error > 0 ? '+' : ''}${fmtNumber(latest.error)}`, 'rpm', stale ? 'off' : latest.mode === 'MANUAL' ? undefined : Math.abs(latest.error) <= Math.max(50, latest.target * 0.03) ? 'ok' : 'held'],
     ['PWM', fmtNumber(latest.pwm), `${dutyPct(latest.pwm)}%`],
     ['Temp', fmtNumber(latest.temperature, 1), latest.humidity !== null && latest.humidity !== undefined ? `°C · ${fmtNumber(latest.humidity)}%RH` : '°C'],
     ['Mode', latest.mode ?? '—', latest.fanStatus ? `fan ${latest.fanStatus.toLowerCase()}` : undefined, latest.fanStatus === 'FAULT' ? 'busy' : undefined],
@@ -278,8 +278,8 @@ export default function Ventilation({ ctx }: { ctx: ConsoleContext }) {
             {form.mode === 'PID' && <div className="cv-field">
               <label htmlFor="cv-target">Target RPM <small>{RPM_MIN}–{RPM_MAX}</small></label>
               <div className="cv-range">
-                <input type="range" min={RPM_MIN} max={RPM_MAX} step={50} aria-label="Target RPM slider" value={Number.isFinite(parse(form.targetRpm)) ? Math.min(RPM_MAX, Math.max(RPM_MIN, parse(form.targetRpm))) : RPM_MIN} onChange={e => update({ targetRpm: e.target.value })} />
-                <input id="cv-target" type="number" inputMode="numeric" min={RPM_MIN} max={RPM_MAX} step={50} value={form.targetRpm} aria-invalid={!!check.errors.targetRpm} onChange={e => update({ targetRpm: e.target.value })} />
+                <input type="range" min={RPM_MIN} max={RPM_MAX} step={100} aria-label="Target RPM slider" value={Number.isFinite(parse(form.targetRpm)) ? Math.min(RPM_MAX, Math.max(RPM_MIN, parse(form.targetRpm))) : RPM_MIN} onChange={e => update({ targetRpm: e.target.value })} />
+                <input id="cv-target" type="number" inputMode="numeric" min={RPM_MIN} max={RPM_MAX} step={100} value={form.targetRpm} aria-invalid={!!check.errors.targetRpm} onChange={e => update({ targetRpm: e.target.value })} />
               </div>
               {check.errors.targetRpm && <span className="cv-err" role="alert">{check.errors.targetRpm}</span>}
             </div>}
@@ -296,7 +296,7 @@ export default function Ventilation({ ctx }: { ctx: ConsoleContext }) {
             {form.mode !== 'MANUAL' && <div className="cv-field">
               <span className="cv-label">PID gains <small>0–{GAIN_MAX}</small></span>
               <div className="cv-gains">{(['kp', 'ki', 'kd'] as const).map(k => <label key={k}><span>{k === 'kp' ? 'Kp' : k === 'ki' ? 'Ki' : 'Kd'}</span>
-                <input type="number" inputMode="decimal" min={0} max={GAIN_MAX} step={0.01} value={form[k]} aria-invalid={!!check.errors[k]} onChange={e => update({ [k]: e.target.value } as Partial<Draft>)} />
+                <input type="number" inputMode="decimal" min={0} max={GAIN_MAX} step="any" value={form[k]} aria-invalid={!!check.errors[k]} onChange={e => update({ [k]: e.target.value } as Partial<Draft>)} />
                 {check.errors[k] && <span className="cv-err" role="alert">{check.errors[k]}</span>}</label>)}</div>
             </div>}
 
@@ -313,7 +313,7 @@ export default function Ventilation({ ctx }: { ctx: ConsoleContext }) {
                   </div>
                   {(err.maxCelsius || err.rpm) && <p className="cv-err" role="alert">{[err.maxCelsius, err.rpm].filter(Boolean).join(' · ')}</p>}
                 </div> })}
-                <Button type="button" variant="subtle" size="sm" icon={<Plus size={14} />} disabled={form.zones.length >= MAX_ZONES} onClick={() => { const last = form.zones.at(-1); update({ zones: [...form.zones, { key: newKey(), maxCelsius: last ? String(Math.min(ZONE_MAX_C, parse(last.maxCelsius) + 5 || 0)) : '30', rpm: last?.rpm ?? '2500' }] }) }}>Add zone</Button>
+                <Button type="button" variant="subtle" size="sm" icon={<Plus size={14} />} disabled={form.zones.length >= MAX_ZONES} onClick={() => { const last = form.zones.at(-1); update({ zones: [...form.zones, { key: newKey(), maxCelsius: last ? String(Math.min(ZONE_MAX_C, parse(last.maxCelsius) + 5 || 0)) : '30', rpm: last?.rpm ?? '12000' }] }) }}>Add zone</Button>
                 <AutoPreview zones={check.value?.autoZones ?? null} />
               </div>
             </details>

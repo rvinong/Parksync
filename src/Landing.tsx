@@ -21,7 +21,7 @@ export const STATUS: Record<SlotStatus, { label: string; tone: string; icon: typ
   RESERVED: { label: 'Reserved', tone: 'held', icon: Ticket },
   UNAVAILABLE: { label: 'Offline', tone: 'off', icon: Lock },
 }
-const DEMO_GAINS = { kp: 0.82, ki: 0.18, kd: 0.04 }
+const DEMO_GAINS = { kp: 0.0015, ki: 0.00005, kd: 0 }
 
 export function summarize(slots: ParkingSlot[]) {
   const count = (status: SlotStatus) => slots.filter(slot => slot.status === status).length
@@ -382,11 +382,11 @@ function Features({ slots, ready, feed, onMap, onVent, onAdmin }: { slots: Parki
 function Ventilation({ reduce, onLogin }: { reduce: boolean; onLogin: () => void }) {
   const ref = useRef<HTMLElement>(null)
   const visible = useInView(ref, '120px')
-  const { points, latest } = useDemoTelemetry('AUTO', 2500, 178, DEMO_GAINS, visible)
+  const { points, latest } = useDemoTelemetry('AUTO', 12000, 178, DEMO_GAINS, visible)
   const duty = Math.round(latest.pwm / 255 * 100)
-  const spin = latest.actual > 0 ? Math.min(3, Math.max(0.35, Math.round(1500 / latest.actual * 10) / 10)) : 0
+  const spin = latest.actual > 0 ? Math.min(3, Math.max(0.35, Math.round(8000 / latest.actual * 10) / 10)) : 0
   const recent = points.slice(-48)
-  const values = recent.length ? recent.flatMap(p => [p.actual, p.target]) : [0, 4000]
+  const values = recent.length ? recent.flatMap(p => [p.actual, p.target]) : [0, 16000]
   const lo = Math.min(...values) - 150, hi = Math.max(...values) + 150, w = 320, h = 90
   const line = (key: 'actual' | 'target') => recent.map((p, i) => `${(i / Math.max(1, recent.length - 1) * w).toFixed(1)},${(h - (p[key] - lo) / (hi - lo) * h).toFixed(1)}`).join(' ')
   return <section className="ps-section ps-vent" id="ps-ventilation" ref={ref} aria-labelledby="ps-vent-title">
@@ -396,7 +396,7 @@ function Ventilation({ reduce, onLogin }: { reduce: boolean; onLogin: () => void
         <h2 id="ps-vent-title">The air takes care of itself.</h2>
         <p>An Arduino reads the facility temperature, picks a fan target and holds it with a local PID loop. A tachometer feeds the real RPM back, so the fan responds to the room rather than a fixed setting.</p>
         <ul className="ps-modes">
-          <li><b>AUTO</b><span>Temperature sets the target: 1,200 rpm below 28 °C, up to 3,500 rpm above 35 °C.</span></li>
+          <li><b>AUTO</b><span>Temperature sets the target: 8,000 rpm below 28 °C, up to 14,000 rpm above 35 °C.</span></li>
           <li><b>PID</b><span>Operators set a target RPM. The controller tunes PWM to hold it.</span></li>
           <li><b>MANUAL</b><span>Direct PWM output for testing and maintenance.</span></li>
         </ul>

@@ -41,6 +41,7 @@ The service-role key and the hardware token never go in the frontend; they are E
    2. `supabase/migrations/20261203000100_public_slot_read_grant.sql`
    3. `supabase/migrations/20261203000200_platform_unification.sql`
    4. `supabase/migrations/20261204000100_telemetry_humidity.sql` (DHT11 humidity)
+   5. `supabase/migrations/20261204000200_fan_rpm_range_and_gain_precision.sql` (500–18000 rpm, gains to 6 decimals)
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:

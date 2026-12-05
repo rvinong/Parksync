@@ -48,8 +48,8 @@ Deno.serve(async request => {
       case 'telemetry': {
         const row = {
           temperature_celsius: num(body.temperature_celsius, -40, 125, 'temperature_celsius'),
-          target_rpm: num(body.target_rpm, 0, 5000, 'target_rpm'),
-          actual_rpm: num(body.actual_rpm, 0, 10000, 'actual_rpm'),
+          target_rpm: num(body.target_rpm, 0, 20000, 'target_rpm'),
+          actual_rpm: num(body.actual_rpm, 0, 30000, 'actual_rpm'),
           pwm_output: num(body.pwm_output, 0, 255, 'pwm_output'),
           kp: num(body.kp, 0, 100, 'kp'), ki: num(body.ki, 0, 100, 'ki'), kd: num(body.kd, 0, 100, 'kd'),
           control_mode: oneOf(body.control_mode, ['AUTO', 'PID', 'MANUAL'] as const, 'control_mode'),

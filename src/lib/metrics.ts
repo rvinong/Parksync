@@ -8,7 +8,7 @@ const MIN_SAMPLES = 10
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length
 const round = (x: number, d = 1) => Math.round(x * 10 ** d) / 10 ** d
 
-export function computeStepMetrics(samples: Sample[]): StepMetrics {
+export function computeStepMetrics(samples: Sample[], settleBand = SETTLE_BAND): StepMetrics {
   const n = samples.length
   if (n < MIN_SAMPLES) return { rise: null, overshoot: null, settling: null, sse: null, mae: null, meanPwm: n ? round(mean(samples.map(s => s.pwm))) : null, stability: null, samples: n }
   const t0 = samples[0].timestamp
@@ -29,7 +29,7 @@ export function computeStepMetrics(samples: Sample[]): StepMetrics {
   const overshoot = target > 0 ? round(Math.max(0, step >= 0 ? peak - target : target - peak) / target * 100) : null
 
   // Settling: time after which every sample stays inside the band. Null if the run ends outside it.
-  const band = target * SETTLE_BAND
+  const band = target * settleBand
   let lastOutside = -1
   errors.forEach((e, i) => { if (Math.abs(e) > band) lastOutside = i })
   // It must then hold inside the band for at least 2 s (or 10% of the run) to count as settled.
