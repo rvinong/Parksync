@@ -79,6 +79,18 @@
 /* hero */
 .ps-hero { position: relative; isolation: isolate; overflow: hidden; min-height: clamp(720px, 100svh, 960px); padding-top: var(--nav-h); }
 .ps-hero-atmos { position: absolute; inset: 0; z-index: -2; background: linear-gradient(180deg, var(--deep), var(--bg) 70%); }
+/* hero backdrop: flat floor plan, fades out behind the copy */
+.ps-hero-lot { position: absolute; inset: var(--nav-h) 0 0; z-index: -1; pointer-events: none;
+  -webkit-mask-image: radial-gradient(ellipse 40% 46% at 50% 46%, transparent 48%, #000 100%); mask-image: radial-gradient(ellipse 40% 46% at 50% 46%, transparent 48%, #000 100%); }
+.ps-hero-lot svg { display: block; width: 100%; height: 100%; }
+.ps-hero-lot line, .ps-hero-lot path { fill: none; vector-effect: non-scaling-stroke; }
+.hl-line line { stroke: rgba(238, 237, 242, .09); stroke-width: 2; }
+.hl-lane { stroke: rgba(226, 163, 54, .2); stroke-width: 2; stroke-dasharray: 28 22; }
+.hl-arrow { stroke: rgba(238, 237, 242, .12); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.hl-light { fill: rgb(var(--c)); opacity: .75; }
+.hl-car rect { fill: #24232b; stroke: rgba(238, 237, 242, .1); }
+.hl-car .hl-glass { fill: #15141a; stroke: none; }
+.hl-code { fill: rgba(238, 237, 242, .3); font: 500 16px var(--mono); text-anchor: middle; }
 .ps-hero::after { content: ''; position: absolute; inset: auto 0 0; height: 180px; z-index: 0; pointer-events: none; background: linear-gradient(transparent, var(--bg)); }
 .ps-hero-grid { position: relative; z-index: 2; display: grid; grid-template-columns: minmax(0, 1fr); min-height: calc(clamp(720px, 100svh, 960px) - var(--nav-h)); padding-block: 40px 56px; }
 .ps-hero-copy { align-self: center; justify-self: center; max-width: 760px; padding-bottom: 40px; text-align: center; }
@@ -416,6 +428,7 @@
   .ps-feat-lead { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
+  .ps-hero-lot { display: none; }
   .ps-wrap { width: calc(100% - 32px); }
   .ps-steps { grid-template-columns: 1fr; gap: 32px; }
   .ps-steps::before { left: 27px; right: auto; top: 28px; bottom: 28px; width: 1px; height: auto; background: var(--line-2); }

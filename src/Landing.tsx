@@ -106,7 +106,7 @@ export default function Landing({ slots, backendStatus, realtime, syncedAt, onNa
     <a className="ps-skip" href="#ps-main">Skip to content</a>
     <LandingNav active={active} feed={feed} onSection={scrollTo} onLive={() => go('availability')} onLookup={() => go('lookup')} onLogin={login} loginLabel={loginLabel} onStart={() => go('reserve')} />
     <main id="ps-main">
-      <Hero summary={summary} feed={feed} ready={ready} reduce={reduce} onReserve={() => go('reserve')} onExplore={() => scrollTo('ps-live')} onLive={() => go('availability')} />
+      <Hero slots={liveSlots} summary={summary} feed={feed} ready={ready} reduce={reduce} onReserve={() => go('reserve')} onExplore={() => scrollTo('ps-live')} onLive={() => go('availability')} />
       <LiveTwin slots={liveSlots} feed={feed} ready={ready} onReserve={slotId => slotId ? navigate(`/reserve?slot=${slotId}`) : go('reserve')} onExplore={() => go('availability')} />
       <HowItWorks />
       <Features slots={liveSlots} ready={ready} feed={feed} onMap={() => scrollTo('ps-live')} onVent={() => scrollTo('ps-ventilation')} onAdmin={toConsole} />
@@ -156,9 +156,10 @@ export function LandingNav({ active, current, feed, onSection, onLive, onLookup,
 
 export function BrandMark() { return <span className="ps-mark" aria-hidden="true"><i /><i /><i /></span> }
 
-function Hero({ summary, feed, ready, reduce, onReserve, onExplore, onLive }: { summary: ReturnType<typeof summarize>; feed: Feed; ready: boolean; reduce: boolean; onReserve: () => void; onExplore: () => void; onLive: () => void }) {
+function Hero({ slots, summary, feed, ready, reduce, onReserve, onExplore, onLive }: { slots: ParkingSlot[]; summary: ReturnType<typeof summarize>; feed: Feed; ready: boolean; reduce: boolean; onReserve: () => void; onExplore: () => void; onLive: () => void }) {
   return <section className="ps-hero" id="ps-home" aria-labelledby="ps-hero-title">
     <div className="ps-hero-atmos" aria-hidden="true" />
+    <HeroLot slots={ready ? slots : []} />
     <div className="ps-wrap ps-hero-grid">
       <div className="ps-hero-copy">
         <h1 id="ps-hero-title">Parking,<br /><span>without the uncertainty</span></h1>
@@ -172,6 +173,36 @@ function Hero({ summary, feed, ready, reduce, onReserve, onExplore, onLive }: { 
       <LivePanel summary={summary} feed={feed} ready={ready} reduce={reduce} onLive={onLive} />
     </div>
   </section>
+}
+
+// Hero backdrop: a flat floor plan of the car park, painted lines only. The real bays sit in the top row and
+// carry their live status as a bay light, so the background is drawn from the same feed as the map.
+const LOT = { w: 1600, h: 900, bay: 112, cols: 14, top: 104, depth: 184, bottom: 612 }
+function HeroLot({ slots }: { slots: ParkingSlot[] }) {
+  const { w, h, bay, cols, top, depth, bottom } = LOT
+  const x0 = (w - cols * bay) / 2
+  const real = slots.slice(0, 4)
+  const first = cols - 1 - real.length
+  const row = (y: number, back: number) => <g className="hl-line">
+    <line x1={x0} x2={x0 + cols * bay} y1={back} y2={back} />
+    {Array.from({ length: cols + 1 }, (_, i) => <line key={i} x1={x0 + i * bay} x2={x0 + i * bay} y1={y} y2={y + depth} />)}
+  </g>
+  return <div className="ps-hero-lot" aria-hidden="true">
+    <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="xMidYMid slice">
+      {row(top, top)}
+      {row(bottom, bottom + depth)}
+      <line className="hl-lane" x1={0} x2={w} y1={(top + depth + bottom) / 2} y2={(top + depth + bottom) / 2} />
+      {[150, 196, 242, w - 242, w - 196, w - 150].map((x, i) => <path key={x} className="hl-arrow" d={i < 3 ? `M${x} ${top + depth + 52} l14 14 l-14 14` : `M${x} ${bottom - 80} l-14 14 l14 14`} />)}
+      {real.map((slot, i) => {
+        const x = x0 + (first + i) * bay
+        return <g key={slot.id} className={`tone-${STATUS[slot.status].tone}`}>
+          <rect className="hl-light" x={x + 20} y={top + 10} width={bay - 40} height={4} rx={2} />
+          {slot.status === 'OCCUPIED' && <g className="hl-car"><rect x={x + bay / 2 - 26} y={top + 40} width={52} height={104} rx={14} /><rect className="hl-glass" x={x + bay / 2 - 18} y={top + 66} width={36} height={22} rx={5} /></g>}
+          <text className="hl-code" x={x + bay / 2} y={top + depth - 18}>{slot.id}</text>
+        </g>
+      })}
+    </svg>
+  </div>
 }
 
 function Car({ paint }: { paint: number }) {
