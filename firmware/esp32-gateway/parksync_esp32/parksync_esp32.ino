@@ -63,6 +63,7 @@ uint32_t lastTelPrintMs = 0;
 int slotBitsNow = 0;
 struct { long id = 0; uint8_t want = 0; uint32_t until = 0; } gateAwait;                         // website OPEN/CLOSE in flight
 struct { bool active = false; int8_t slot = -1; bool wasOccupied = false; uint32_t requestedAt = 0, openedAt = 0, parkedAt = 0; } autoClose;
+bool openPending = false; uint32_t openPendingAt = 0;             // keypad entry waiting for the arm to reach CLOSED
 
 const uint8_t ROWS[4] = {13, 14, 18, 19};
 const uint8_t COLS[4] = {21, 22, 23, 25};
@@ -144,7 +145,7 @@ void takeCommand() {
   if (c.gate[0]) {
     snprintf(t->lines[t->n++], 56, "GAT,%u,%s", t->seq, c.gate);
     t->waitGate = !strcmp(c.gate, "OPEN") ? 1 : !strcmp(c.gate, "CLOSE") ? 2 : 0;
-    if (strcmp(c.gate, "OPEN") && strcmp(c.gate, "UNLOCK")) autoClose.active = false;   // operator took over
+    if (strcmp(c.gate, "OPEN") && strcmp(c.gate, "UNLOCK")) { autoClose.active = false; openPending = false; }   // operator took over
   } else if (c.isFan) snprintf(t->lines[t->n++], 56, "FAN,%u,%d", t->seq, c.enabled ? 1 : 0);
   else buildConfig(t, c.mode, c.target, c.kpU, c.kiU, c.kdU, c.pwm, c.nz, c.zoneC10, c.zoneRpm);
 }
@@ -254,6 +255,12 @@ void handleKey(char k) {
   len = 0; entry[0] = 0; setting = false;
 }
 // Closes the barrier after a keypad entry: the booked bay newly reports a car (then CAR_PARKED_MS), or AUTO_CLOSE_MS.
+// An OPEN sent while the arm is still closing is refused (BUSY), so wait for CLOSED first.
+void openPendingTick() {
+  if (!openPending) return;
+  if (gateState == G_CLOSED) { openPending = false; if (!gateLocal("OPEN")) { buzz(2); autoClose.active = false; } }
+  else if (millis() - openPendingAt > 6000) { openPending = false; autoClose.active = false; Serial.println("[gate] never reached CLOSED"); buzz(2); }
+}
 void autoCloseTick() {
   if (!autoClose.active) return;
   uint32_t now = millis();
@@ -276,9 +283,10 @@ void showPinResult() {
   else if (r.granted) {
     Serial.printf("[pin] granted %s\n", r.slot);              // the Uno beeps as the gate starts to move
     if (gateLocked) { Serial.println("[pin] gate locked"); buzz(2); return; }
-    // Unknown position (power-up, STOP, fault): seat the arm on the floor first, then lift it.
-    bool ok = (gateState != G_UNKNOWN && gateState != G_FAULT) || gateLocal("CLOSE");
-    ok = ok && gateLocal("OPEN");
+    // Unknown position (power-up, STOP, fault) or still closing: reach CLOSED first, then openPendingTick lifts it.
+    bool ok;
+    if (gateState == G_CLOSED || gateState == G_OPEN || gateState == G_OPENING) ok = gateLocal("OPEN");
+    else { ok = gateState == G_CLOSING || gateLocal("CLOSE"); openPending = ok; openPendingAt = millis(); }
     if (!ok) { buzz(2); return; }
     autoClose.active = true; autoClose.slot = (r.slot[0] == 'A' && r.slot[1] >= '1' && r.slot[1] <= '4') ? r.slot[1] - '1' : -1;
     autoClose.requestedAt = millis(); autoClose.parkedAt = 0;
@@ -440,6 +448,7 @@ void loop() {
   runTx();
   char k = scanKeypad(); if (k) handleKey(k);
   showPinResult();
+  openPendingTick();
   autoCloseTick();
   gateAwaitTick();
   bool armMoving = (gateState == G_OPENING || gateState == G_CLOSING) && millis() - lastArduinoMs < 5000;   // a move lasts < 5 s

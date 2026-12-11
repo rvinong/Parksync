@@ -6,7 +6,7 @@ import { navigate } from '../hooks/useRoute'
 import { createReservation } from '../services/reservations'
 import { fetchProfile } from '../services/auth'
 import { STATUS } from '../Landing'
-import { fmtDate, fmtDuration } from '../lib/format'
+import { fmtDate, fmtDuration, fmtTime } from '../lib/format'
 import type { ParkingSlot, Reservation, Session } from '../types'
 import { AccessCodes, Facts, fmtWindow } from './AccessCodes'
 import '../styles/customer.css'
@@ -20,10 +20,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const localDate = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
-// Default arrival: the next quarter hour at least 15 minutes from now.
+// Default arrival: now, so the PIN works at the entrance straight away. The keypad accepts it from 15 minutes before the
+// chosen time, so a later default would refuse a driver who books on the spot.
 function defaultArrival() {
-  const d = new Date(Date.now() + GRACE_MS)
-  d.setMinutes(Math.ceil(d.getMinutes() / 15) * 15, 0, 0)
+  const d = new Date()
   return { date: localDate(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }
 }
 
@@ -223,7 +223,7 @@ function Confirmation({ reservation: r, session, onAnother }: { reservation: Res
   return <div className="ui-page is-narrow">
     <PageHeader eyebrow="Reservation confirmed" title={<>Space {r.slotId} is yours.</>} body={`${fmtDate(r.start)} · ${fmtWindow(r.start, r.end)}`} />
     <div className="ui-stack">
-      <Card title="Your entry PIN" subtitle="Enter it on the keypad at the entrance when you arrive." tone="ok">
+      <Card title="Your entry PIN" subtitle={`Enter it on the keypad, then press #. It works from ${fmtTime(new Date(Date.parse(r.start) - GRACE_MS).toISOString())} until ${fmtTime(r.end)}.`} tone="ok">
         {r.access ? <AccessCodes code={r.code} access={r.access} slotId={r.slotId} /> : <Notice tone="warning">The PIN was not returned. Find this booking under My reservations.</Notice>}
         <div className="cu-gap-top"><Notice tone="warning" title="Save these now">The PIN is shown only once: PARKSYNC stores an encrypted (hashed) version only, so it cannot be displayed again.{session ? ' You can issue new codes from My reservations if you lose them.' : ' Keep the reservation code and PIN — you need both to find or cancel this booking as a guest.'}</Notice></div>
       </Card>
