@@ -45,6 +45,8 @@ The service-role key and the hardware token never go in the frontend; they are E
    6. `supabase/migrations/20261205000100_pin_only_access.sql` (entry by PIN only)
    7. `supabase/migrations/20261211000100_phase1_reservation_security.sql` (server-generated PIN, expiry, booking limits, keypad lockout)
    8. `supabase/migrations/20261211000200_phase1_drop_client_pin.sql` — **only after** the website from the same commit is live
+   9. `supabase/migrations/20261211000300_gate_commands.sql` (barrier STOP command; gate commands expire after 20 s)
+   10. `supabase/migrations/20261211000400_service_role_grants.sql` (table access for the hardware gateway role)
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:
@@ -72,23 +74,23 @@ The service-role key and the hardware token never go in the frontend; they are E
 
 ## Hardware architecture
 
-- **Arduino Uno** — four IR parking sensors, DHT11 temperature/humidity, fan PWM and tachometer, LCD, buzzer, and the **PID loop (runs locally, keeps running offline)**.
-- **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function, 4×4 keypad (reservation PIN check-in and local mode changes).
+- **Arduino Uno** — four IR parking sensors, DHT11 temperature/humidity, fan PWM and tachometer, LCD, buzzer, SG90 360° barrier servo (timed moves, no limit switches), and the **PID loop (runs locally, keeps running offline)**.
+- **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function, 4×4 keypad (backend PIN check → barrier opens; local mode changes).
 - **Supabase** — storage, realtime, auth, audit log. The website never talks to the Arduino directly.
 
 ### Gateway protocol (ESP32 → `POST /functions/v1/hardware-gateway`, header `x-hardware-token`)
 
 | `action` | Body | Effect |
 | --- | --- | --- |
-| `heartbeat` | `firmware_version`, `rssi`, `uptime_seconds`, `arduino_link` (bool), `arduino_firmware` | Refreshes device `last_seen_at`; the Arduino only when its UART link is alive |
+| `heartbeat` | `firmware_version`, `rssi`, `uptime_seconds`, `arduino_link` (bool), `arduino_firmware`, `gate_state`, `gate_locked` | Refreshes device `last_seen_at`; the Arduino (and `details.gate`) only when its UART link is alive. Sent at once when the gate state changes |
 | `telemetry` (default) | `temperature_celsius`, `humidity_percent` (optional), `target_rpm`, `actual_rpm`, `pwm_output`, `kp`, `ki`, `kd`, `control_mode`, `fan_status` | Range-validated insert; tagged with the running experiment server-side |
 | `slot_reading` | `slot_code`, `vehicle_detected` or `readings: [...]` | Updates physical occupancy (never the reservation hold) |
-| `poll_commands` | — | Returns pending commands; expires ones older than 2 minutes |
+| `poll_commands` | — | Returns pending commands with `age_ms`; expires overdue ones (gate commands after 20 s, others after 2 min) |
 | `ack_command` | `command_id`, `ok`, `result`, `error` | Marks a command ACKNOWLEDGED / FAILED — the UI only shows a change as applied after this |
-| `verify_access` | `pin` | Checks a CONFIRMED reservation within its window (from 15 min before start), checks it in, logs, returns `{ granted, slot_code }`; the Arduino opens the barrier locally |
+| `verify_access` | `pin` | Checks a CONFIRMED reservation within its window (from 15 min before start), checks it in, logs, returns `{ granted, slot_code }` or `{ granted: false, reason: 'LOCKED', retry_after_s }`; on `granted` the ESP32 has the Arduino open the barrier |
 | `report_error` | `device_id`, `error` | Records a device fault |
 
-Command types: `SET_CONFIG` (mode, target_rpm, kp, ki, kd, pwm, auto_thresholds), `SET_FAN` (enabled), `GATE` (OPEN/CLOSE/LOCK/UNLOCK), plus legacy `SET_RPM`, `SET_GAINS`, `SET_MODE`, `SET_PWM`.
+Command types: `SET_CONFIG` (mode, target_rpm, kp, ki, kd, pwm, auto_thresholds), `SET_FAN` (enabled), `GATE` (OPEN/CLOSE/STOP/LOCK/UNLOCK; admin only), plus legacy `SET_RPM`, `SET_GAINS`, `SET_MODE`, `SET_PWM`.
 
 Device status in the console is derived from heartbeat age (online ≤ 15 s, stale ≤ 60 s, then offline) — never from a device's self-reported status.
 

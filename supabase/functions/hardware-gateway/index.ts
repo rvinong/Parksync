@@ -1,6 +1,8 @@
 // PARKSYNC hardware gateway. The ESP32 is the only caller: it relays Arduino telemetry and sensor readings, polls for
 // operator commands, acknowledges them after the Arduino applies them, and asks whether a PIN may open the gate.
 // The Arduino keeps the PID loop and gate actuation local; nothing here computes control output.
+// Gate state (a timed estimate from the Uno, not a sensed position) arrives with the heartbeat and is stored in
+// device_status.details.gate for the console.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1'
 
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-hardware-token' }
@@ -21,6 +23,7 @@ const oneOf = <T extends string>(value: unknown, allowed: readonly T[], field: s
   if (typeof value !== 'string' || !allowed.includes(value as T)) throw new Error(`invalid_${field}`)
   return value as T
 }
+const GATE_STATES = ['UNKNOWN', 'CLOSED', 'OPENING', 'OPEN', 'CLOSING', 'FAULT'] as const
 async function seen(deviceId: 'esp32-gateway' | 'arduino-uno', patch: Record<string, unknown> = {}) {
   const { error } = await supabase.from('device_status').upsert({ device_id: deviceId, last_seen_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...patch })
   if (error) throw error
@@ -42,7 +45,10 @@ Deno.serve(async request => {
       case 'heartbeat': {
         await seen('esp32-gateway', { firmware_version: body.firmware_version ?? null, rssi: typeof body.rssi === 'number' ? body.rssi : null, uptime_seconds: typeof body.uptime_seconds === 'number' ? body.uptime_seconds : null })
         // The ESP32 reports when it last heard a valid UART frame from the Arduino; only a live link refreshes the Arduino.
-        if (body.arduino_link === true) await seen('arduino-uno', { firmware_version: body.arduino_firmware ?? null })
+        if (body.arduino_link === true) {
+          const gate = typeof body.gate_state === 'string' ? oneOf(body.gate_state, GATE_STATES, 'gate_state') : null
+          await seen('arduino-uno', { firmware_version: body.arduino_firmware ?? null, ...(gate ? { details: { gate: { state: gate, locked: body.gate_locked === true, at: new Date().toISOString() } } } : {}) })
+        }
         return json({ ok: true, server_time: new Date().toISOString() })
       }
       case 'telemetry': {
@@ -84,7 +90,8 @@ Deno.serve(async request => {
         await supabase.from('hardware_commands').update({ status: 'EXPIRED', error: 'not_picked_up_before_expiry' }).eq('status', 'PENDING').lt('expires_at', now)
         const { data, error } = await supabase.from('hardware_commands').select('id, command_type, payload, created_at, expires_at').eq('status', 'PENDING').gte('expires_at', now).order('created_at').limit(10)
         if (error) throw error
-        return json({ commands: data })
+        // age_ms lets the ESP32 refuse a gate command that waited too long, independent of its own clock.
+        return json({ commands: (data ?? []).map(c => ({ ...c, age_ms: Date.now() - Date.parse(c.created_at) })) })
       }
       case 'ack_command': {
         const id = num(body.command_id, 1, Number.MAX_SAFE_INTEGER, 'command_id')
@@ -115,6 +122,12 @@ Deno.serve(async request => {
         return json({ error: 'unknown_action' }, 400)
     }
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : 'invalid_payload' }, 400)
+    // Database errors are plain objects (not Error instances); report their message to the authenticated device
+    // and the function log instead of a generic 'invalid_payload'.
+    const message = error instanceof Error ? error.message
+      : error && typeof error === 'object' && 'message' in error ? `${(error as { code?: string }).code ?? 'db'}: ${String((error as { message: unknown }).message)}`
+      : 'invalid_payload'
+    console.error('hardware-gateway', message)
+    return json({ error: message }, 400)
   }
 })

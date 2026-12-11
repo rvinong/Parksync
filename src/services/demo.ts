@@ -1,10 +1,10 @@
 // Demo backend: used only when no Supabase project is configured. Mirrors the database rules (slot hold, maintenance,
 // status transitions, audit log) so the app behaves the same, and persists to this browser only.
 import { defaultAutoZones, demoReservations, demoSlots, type DemoSlotRow } from '../data'
-import type { ControllerConfig, Experiment, HardwareCommand, LogEntry, Reservation, ReservationInput, ReservationStatus } from '../types'
+import type { ControllerConfig, Experiment, GateInfo, HardwareCommand, LogEntry, Reservation, ReservationInput, ReservationStatus } from '../types'
 
 interface DemoAccount { id: string; email: string; password: string; fullName: string | null; phone: string | null; isAdmin: boolean }
-interface DemoState { slots: DemoSlotRow[]; reservations: Reservation[]; logs: LogEntry[]; commands: HardwareCommand[]; experiments: Experiment[]; config: ControllerConfig; accounts: DemoAccount[]; fanEnabled: boolean; sessionUserId: string | null }
+interface DemoState { slots: DemoSlotRow[]; reservations: Reservation[]; logs: LogEntry[]; commands: HardwareCommand[]; experiments: Experiment[]; config: ControllerConfig; accounts: DemoAccount[]; fanEnabled: boolean; gate: GateInfo; sessionUserId: string | null }
 
 const KEY = 'parksync:demo:v3'
 export const DEMO_OPERATOR = { email: 'operator@parksync.demo', password: 'demo-operator' }
@@ -21,6 +21,7 @@ function seed(): DemoState {
     accounts: [{ id: 'demo-operator', email: DEMO_OPERATOR.email, password: DEMO_OPERATOR.password, fullName: 'Demo Operator', phone: null, isAdmin: true }],
     sessionUserId: null,
     fanEnabled: true,
+    gate: { state: 'CLOSED', locked: false, at: now },
   }
 }
 function load(): DemoState {
@@ -89,13 +90,35 @@ export const demoOps = {
     commit(s => { const slot = s.slots.find(x => x.code === code) ?? fail('SLOT_NOT_FOUND'); slot.enabled = enabled; slot.updated = new Date().toISOString(); log(s, enabled ? 'SLOT_ENABLED' : 'SLOT_MAINTENANCE', enabled ? 'INFO' : 'WARNING', `Slot ${code} ${enabled ? 're-enabled' : 'placed in maintenance'}`) })
   },
   // The simulator plays the Arduino: it acknowledges after a short delay so the UI exercises the same pending → acked path.
-  queueCommand(type: string, payload: Record<string, unknown>, apply?: () => void): HardwareCommand {
+  // `apply` may return an error code: the command then fails exactly as the device would reject it.
+  queueCommand(type: string, payload: Record<string, unknown>, apply?: () => string | void): HardwareCommand {
     const command: HardwareCommand = { id: Date.now(), type, payload, status: 'PENDING', createdAt: new Date().toISOString(), acknowledgedAt: null, error: null }
     commit(s => { s.commands.unshift(command); s.commands.splice(50); log(s, 'COMMAND_QUEUED', 'INFO', `${type} queued for simulator`) })
-    window.setTimeout(() => commit(s => { const c = s.commands.find(x => x.id === command.id); if (c && c.status === 'PENDING') { c.status = 'ACKNOWLEDGED'; c.acknowledgedAt = new Date().toISOString(); apply?.(); log(s, 'COMMAND_ACKNOWLEDGED', 'SUCCESS', `${type} applied by simulator`) } }), 900)
+    window.setTimeout(() => commit(s => { const c = s.commands.find(x => x.id === command.id); if (c && c.status === 'PENDING') { const error = apply?.(); c.acknowledgedAt = new Date().toISOString(); if (error) { c.status = 'FAILED'; c.error = error; log(s, 'COMMAND_FAILED', 'ERROR', `${type} rejected by simulator: ${error}`) } else { c.status = 'ACKNOWLEDGED'; log(s, 'COMMAND_ACKNOWLEDGED', 'SUCCESS', `${type} applied by simulator`) } } }), 900)
     return command
   },
   setFanEnabled(enabled: boolean) { commit(s => { s.fanEnabled = enabled }) },
+  // Same rules as the Uno's gate state machine (firmware/arduino-uno), with a 1 s simulated move.
+  applyGate(action: string): string | void {
+    const g = state.gate, moving = g.state === 'OPENING' || g.state === 'CLOSING'
+    const set = (next: Partial<GateInfo>) => { state.gate = { ...state.gate, ...next, at: new Date().toISOString() } }
+    const move = (through: GateInfo['state'], to: GateInfo['state']) => { set({ state: through }); window.setTimeout(() => commit(s => { if (s.gate.state === through) s.gate = { ...s.gate, state: to, at: new Date().toISOString() } }), 1000) }
+    if (action === 'STOP') { if (moving) set({ state: 'UNKNOWN' }); return }
+    if (action === 'LOCK' || action === 'UNLOCK') { set({ locked: action === 'LOCK' }); return }
+    if (action === 'OPEN') {
+      if (g.locked) return 'arduino_rejected_LOCKED'
+      if (g.state === 'OPEN' || g.state === 'OPENING') return
+      if (g.state === 'CLOSING') return 'arduino_rejected_BUSY'
+      if (g.state !== 'CLOSED') return 'arduino_rejected_HOME'
+      move('OPENING', 'OPEN'); return
+    }
+    if (action === 'CLOSE') {
+      if (g.state === 'CLOSED' || g.state === 'CLOSING') return
+      if (g.state === 'OPENING') return 'arduino_rejected_BUSY'
+      move('CLOSING', 'CLOSED'); return
+    }
+    return 'arduino_rejected_UNKNOWN'
+  },
   setConfig(config: Omit<ControllerConfig, 'updatedAt'>) { commit(s => { s.config = { ...config, updatedAt: new Date().toISOString() } }) },
   saveExperiment(experiment: Experiment) { commit(s => { const i = s.experiments.findIndex(x => x.id === experiment.id); if (i >= 0) s.experiments[i] = experiment; else s.experiments.unshift(experiment) }) },
   deleteExperiment(id: string) { commit(s => { s.experiments = s.experiments.filter(x => x.id !== id) }) },

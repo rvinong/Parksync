@@ -12,18 +12,3 @@ export const supabase: SupabaseClient | null = isSupabaseConfigured ? createClie
   realtime: { params: { eventsPerSecond: 10 } },
 }) : null
 
-export function requireSupabase(): SupabaseClient {
-  if (!supabase) throw new Error('Supabase is not configured. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.')
-  return supabase
-}
-
-export async function signInAdmin(email: string, password: string) {
-  if (!supabase) throw new Error('Supabase is not configured.')
-  const { data, error } = await supabase.auth.signInWithPassword({ email, password })
-  if (error) throw error
-  return data.session
-}
-
-export async function signOutAdmin() {
-  if (supabase) await supabase.auth.signOut()
-}

@@ -1,27 +1,32 @@
 import { useState, type FormEvent } from 'react'
-import { DoorClosed, DoorOpen, Lock, LockOpen, ShieldCheck } from 'lucide-react'
+import { DoorClosed, DoorOpen, Lock, LockOpen, OctagonX, ShieldCheck } from 'lucide-react'
 import { useLiveData, useNow } from '../../hooks/useLiveData'
 import { fmtAgo, fmtDate, fmtDateTime, fmtTimeSec, RESERVATION_STATUS } from '../../lib/format'
 import { fetchCommands, fetchDevices, hardwareSource, linkState, queueCommand, subscribeToCommands, subscribeToDevices, type Link } from '../../services/hardware'
 import { fetchLogs, subscribeToLogs } from '../../services/logs'
 import { fetchReservations, friendlyError, setReservationStatus, subscribeToReservations } from '../../services/reservations'
-import type { CommandStatus, HardwareCommand, LogEntry, Reservation } from '../../types'
+import type { CommandStatus, GateState, HardwareCommand, LogEntry, Reservation } from '../../types'
 import { Button, Card, Chip, ConfirmDialog, EmptyState, Field, Loading, Notice, PageHeader, ReservationBadge, type Tone } from '../../ui'
 import { notify } from '../../ui/toast'
 import type { ConsoleContext } from '../context'
 import '../../styles/console-ops.css'
 
-type GateAction = 'OPEN' | 'CLOSE' | 'LOCK' | 'UNLOCK'
+type GateAction = 'OPEN' | 'CLOSE' | 'STOP' | 'LOCK' | 'UNLOCK'
 const GATE: { action: GateAction; label: string; icon: typeof DoorOpen; confirm?: string }[] = [
   { action: 'OPEN', label: 'Open', icon: DoorOpen },
   { action: 'CLOSE', label: 'Close', icon: DoorClosed },
-  { action: 'LOCK', label: 'Lock', icon: Lock, confirm: 'This queues a LOCK command for the Arduino, intended to keep the barrier shut — including for drivers with a valid PIN — until an UNLOCK is sent. Acknowledgement only confirms the Arduino accepted it.' },
-  { action: 'UNLOCK', label: 'Unlock', icon: LockOpen, confirm: 'This queues an UNLOCK command so the Arduino can open the barrier again for verified arrivals and operator commands. Acknowledgement only confirms the Arduino accepted it.' },
+  { action: 'STOP', label: 'Stop', icon: OctagonX },
+  { action: 'LOCK', label: 'Lock', icon: Lock, confirm: 'The Arduino will refuse every OPEN — including drivers with a valid PIN — until you unlock it. Locking does not move the arm; close the gate first if it is open.' },
+  { action: 'UNLOCK', label: 'Unlock', icon: LockOpen, confirm: 'Verified arrivals and operator commands can open the gate again.' },
 ]
+const GATE_STATE: Record<GateState, { tone: Tone; label: string }> = {
+  CLOSED: { tone: 'ok', label: 'Closed' }, OPEN: { tone: 'held', label: 'Open' }, OPENING: { tone: 'sync', label: 'Opening' },
+  CLOSING: { tone: 'sync', label: 'Closing' }, UNKNOWN: { tone: 'off', label: 'Unknown' }, FAULT: { tone: 'busy', label: 'Fault' },
+}
 const simulated = hardwareSource === 'simulated'
 const COMMAND: Record<CommandStatus, { tone: Tone; label: string; detail: (c: HardwareCommand) => string }> = {
   PENDING: { tone: 'held', label: 'Queued', detail: () => 'Queued — waiting for device acknowledgement.' },
-  ACKNOWLEDGED: { tone: 'ok', label: 'Acknowledged', detail: c => `${simulated ? 'Acknowledged by the simulator' : 'Acknowledged — the Arduino accepted the command'}${c.acknowledgedAt ? ` at ${fmtTimeSec(c.acknowledgedAt)}` : ''}. Barrier position is not reported.` },
+  ACKNOWLEDGED: { tone: 'ok', label: 'Acknowledged', detail: c => `${simulated ? 'Acknowledged by the simulator' : 'Acknowledged — the Arduino applied the command'}${c.acknowledgedAt ? ` at ${fmtTimeSec(c.acknowledgedAt)}` : ''}.` },
   FAILED: { tone: 'busy', label: 'Failed', detail: c => `The device rejected the command${c.error ? `: ${c.error}` : '.'}` },
   EXPIRED: { tone: 'off', label: 'Expired', detail: c => `The device did not pick the command up before it expired, so it was not applied${c.error ? ` (${c.error})` : ''}.` },
 }
@@ -55,7 +60,9 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
   const latest = lastId !== null ? gateCommands.find(c => c.id === lastId) ?? null : null
   const events = (logs.data ?? []).filter(l => VERIFY_EVENTS.has(l.type)).slice(0, 15)
   const esp = linkState(devices.data?.find(d => d.deviceId === 'esp32-gateway')?.lastSeenAt ?? null, now)
-  const uno = linkState(devices.data?.find(d => d.deviceId === 'arduino-uno')?.lastSeenAt ?? null, now)
+  const unoDevice = devices.data?.find(d => d.deviceId === 'arduino-uno')
+  const uno = linkState(unoDevice?.lastSeenAt ?? null, now)
+  const gate = unoDevice?.gate ?? null
 
   const sendGate = async (action: GateAction) => {
     setQueueing(action); setQueueError(null)
@@ -100,7 +107,7 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
     <PageHeader eyebrow="Operations" title="Entrance & access" body="Queue barrier commands, follow their acknowledgement, and review verification activity at the entrance." />
 
     <Notice tone="info" title="How entrance verification works">
-      The ESP32 at the entrance takes the driver's PIN on its keypad and verifies it through the hardware gateway (an Edge Function holding the gateway token). Only a confirmed reservation inside its window — from 15 minutes before start until end — is accepted and checked in. The Arduino actuates the barrier locally.
+      The ESP32 at the entrance takes the driver's PIN on its keypad and verifies it through the hardware gateway (an Edge Function holding the gateway token). Only a confirmed reservation inside its window — from 15 minutes before start until end — is accepted and checked in. The ESP32 then has the Arduino open the barrier, and closes it once the booked bay detects the car (or after 30 seconds).
     </Notice>
 
     <div className="ui-grid cols-2">
@@ -109,10 +116,16 @@ export default function Access({ ctx }: { ctx: ConsoleContext }) {
         <div className="ui-stack">
           {simulated && <Notice tone="info" title="Simulated hardware">Commands are acknowledged by the in-browser simulator. No physical gate is driven.</Notice>}
           {!simulated && (esp === 'offline' || esp === 'never') && <Notice tone="warning" title="ESP32 not reporting">Commands stay queued until the gateway is back online and may expire before then.</Notice>}
-          <div className="co-gate">{GATE.map(g => <Button key={g.action} variant={g.action === 'LOCK' ? 'danger' : g.action === 'OPEN' ? 'primary' : 'ghost'} icon={<g.icon size={16} />}
+          <div className="co-gate-state" role="status" aria-live="polite">
+            <span className="ui-muted">Barrier</span>
+            {gate ? <><Chip tone={GATE_STATE[gate.state].tone} pulse={gate.state === 'OPENING' || gate.state === 'CLOSING'}>{GATE_STATE[gate.state].label}</Chip>{gate.locked && <Chip tone="busy">Locked</Chip>}
+              <span className="co-count">{simulated ? 'simulated' : `timed estimate · ${fmtAgo(gate.at, now)}${uno === 'online' ? '' : ' · last known'}`}</span></>
+              : <span className="co-count">Not reported yet</span>}
+          </div>
+          <div className="co-gate">{GATE.map(g => <Button key={g.action} variant={g.action === 'STOP' ? 'danger' : g.action === 'OPEN' ? 'primary' : 'ghost'} icon={<g.icon size={16} />}
             loading={queueing === g.action} disabled={queueing !== null && queueing !== g.action}
             onClick={() => g.confirm ? setConfirmGate(g.action) : void sendGate(g.action)}>{g.label}</Button>)}</div>
-          <p className="ui-muted" style={{ fontSize: 13, lineHeight: 1.5 }}>The firmware does not report barrier position. An acknowledgement only confirms the Arduino accepted the command — it does not confirm the barrier moved.</p>
+          <p className="ui-muted" style={{ fontSize: 13, lineHeight: 1.5 }}>There are no limit switches: the arm runs for a calibrated time and stops, so Open and Closed are timed estimates. Look at the gate before relying on them. After a power cut the state is Unknown until the next Close.</p>
           {queueError && <Notice tone="error" title="Command not queued">{queueError}</Notice>}
           {latest && <div className={`co-cmd tone-${COMMAND[latest.status].tone}`} role="status" aria-live="polite">
             <div className="ui-row"><strong>Gate {actionOf(latest)}</strong><span className="ui-spacer" /><Chip tone={COMMAND[latest.status].tone} pulse={latest.status === 'PENDING'}>{COMMAND[latest.status].label}</Chip></div>

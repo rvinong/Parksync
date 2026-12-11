@@ -16,8 +16,10 @@
 .co-linkbtn { padding: 0; color: var(--lav); font: 500 13px var(--mono); text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; cursor: pointer; }
 .co-linkbtn:hover, .co-linkbtn:focus-visible { color: #fff; text-decoration-color: var(--violet-2); }
 .co-clickable { cursor: pointer; }
-.co-gate { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-.co-gate .ps-btn { width: 100%; justify-content: center; }
+.co-gate { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.co-gate-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.co-gate .ps-btn { width: 100%; justify-content: center; gap: 6px; padding: 0 8px; }
+.co-gate .ps-btn svg { flex: 0 0 auto; }
 .co-cmd { display: flex; flex-direction: column; gap: 8px; padding: 16px 16px; border: 1px solid rgba(var(--c), .3); border-radius: 14px; background: rgba(var(--c), .06); }
 .co-cmd p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; }
 .co-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.55; }
@@ -27,7 +29,7 @@
 .co-split > * { min-width: 0; }
 @media (max-width: 1100px) { .co-split { grid-template-columns: minmax(0, 1fr); } .co-split > .ui-card { position: static; } }
 @media (max-width: 640px) {
-  .co-gate { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .co-gate { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .co-dl > div { grid-template-columns: 1fr; gap: 2px; }
   .co-events li { grid-template-columns: minmax(0, 1fr) auto; }
   .co-events time { grid-column: 1 / -1; }

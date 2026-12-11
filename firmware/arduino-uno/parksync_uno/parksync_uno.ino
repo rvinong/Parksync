@@ -1,18 +1,19 @@
-// PARKSYNC — Arduino Uno fan controller. THE PID LOOP RUNS HERE.
+// PARKSYNC — Arduino Uno: fan controller (THE PID LOOP RUNS HERE), parking sensors and entrance barrier.
 // The ESP32 only relays settings from the website and telemetry back to it. With the ESP32 or Wi-Fi gone, this board
 // keeps regulating the fan on its own.
 //
 // Fan PF40281BX-D08U-S99: red = external +12 V, black = GND (common with Arduino), yellow = tach, blue = PWM.
 // Pins: D2 tach (INT0, external 5.1 k pull-up to 5 V, 2 pulses/rev) · D3 PWM via PN2222A (inverting), Timer2 ≈25 kHz
 //       A1 DHT11 · D9 active buzzer · D4–D7 IR sensors (slots A1–A4) · D10 RX / D11 TX to ESP32 @ 9600
-//       A4/A5 LCD 16x2 I2C
+//       A4/A5 LCD 16x2 I2C · D8 SG90 360° barrier servo (external 5 V, common GND)
 // USB serial 115200: live CSV log plus bench commands (type "help").
-// Library: LiquidCrystal I2C (Frank de Brabander).
+// Libraries: LiquidCrystal I2C (Frank de Brabander), Servo (bundled with the Arduino IDE).
 
 #include <Wire.h>
 #include <EEPROM.h>
 #include <LiquidCrystal_I2C.h>
 #include <SoftwareSerial.h>
+#include <Servo.h>
 #include <avr/wdt.h>
 
 // ── Hardware configuration ───────────────────────────────────────────────────────────────────────────────────────
@@ -53,6 +54,26 @@ const uint8_t PIN_IR[4] = {4, 5, 6, 7};
 
 #define EEPROM_MAGIC 0x5B
 
+// ── Barrier (SG90 continuous rotation, NO limit switches) ────────────────────────────────────────────────────────
+// The arm rests on the floor when closed and has no stop when open, so position is a TIMED ESTIMATE. Every close
+// ends with a short slow "seat" onto the floor, which re-references the arm without pushing against it for long.
+// Pulses are switched off after every move (a continuous servo needs no holding pulse; jittery pulses would creep).
+// CALIBRATE every value below on the real gate — see firmware/README.md "Barrier calibration".
+#define PIN_SERVO        8
+#define SERVO_STOP_US    1500   // neutral (sent briefly at the end of each move)
+#define SERVO_OPEN_US    1800   // direction that lifts the arm
+#define SERVO_CLOSE_US   1200   // direction that lowers the arm
+#define SERVO_SEAT_US    1350   // slow lowering: final seat and homing
+#define GATE_OPEN_MS     900    // floor -> open. No stopper when open: keep it short of over-travel
+#define GATE_CLOSE_MS    700    // open -> just above the floor at full speed
+#define GATE_SEAT_MS     350    // slow seat onto the floor (keep short: never keep driving into the floor)
+#define GATE_HOME_MS     1200   // slow lowering from an unknown position (after power-up or STOP)
+#define GATE_STOP_MS     60     // neutral pulses before the servo is released
+#define GATE_MAX_MS      4000   // a single move longer than this is a fault
+#if GATE_OPEN_MS > GATE_MAX_MS || GATE_CLOSE_MS + GATE_SEAT_MS > GATE_MAX_MS || GATE_HOME_MS > GATE_MAX_MS
+#error "Barrier move durations must stay below GATE_MAX_MS"
+#endif
+
 struct Zone { int16_t maxC10; int16_t rpm; };      // upper temperature bound (0.1 °C) → fan rpm
 struct Config {
   uint8_t magic;
@@ -68,6 +89,7 @@ struct Config {
 const Config DEFAULTS = {EEPROM_MAGIC, 'A', 12000, 1500, 50, 0, 0, 4, {{280, 8000}, {320, 10000}, {350, 12000}, {1250, 14000}}, 0};
 
 SoftwareSerial esp(PIN_ESP_RX, PIN_ESP_TX);
+Servo gateServo;
 LiquidCrystal_I2C lcd(LCD_ADDRESS, 16, 2);
 
 Config cfg;
@@ -88,6 +110,11 @@ char lcdMsg[17] = ""; uint8_t lcdMsgLine = 0; uint32_t lcdMsgUntil = 0;
 uint8_t beepPattern = 0; uint32_t beepStart = 0;
 char rx[64]; uint8_t rxLen = 0;
 char usb[40]; uint8_t usbLen = 0; bool logOn = true;
+
+enum GateState : uint8_t { G_UNKNOWN, G_CLOSED, G_OPENING, G_OPEN, G_CLOSING, G_FAULT };
+const char *const GATE_NAME[] = {"UNKNOWN", "CLOSED", "OPENING", "OPEN", "CLOSING", "FAULT"};
+GateState gate = G_UNKNOWN; bool gateLocked = false, gateSeating = false, gateHoming = false;
+uint32_t gateMoveStart = 0, gatePhaseStart = 0, gateReleaseAt = 0;
 
 // ── Fan PWM: Timer2 fast PWM, TOP = OCR2A, output on OC2B (D3). COM2A stays 0 so D11 is free for the UART. ────────
 void pwmBegin() {
@@ -193,6 +220,59 @@ const char *applyConfig(const Config &next, bool fromLink) {
   return nullptr;
 }
 
+// ── Barrier ──────────────────────────────────────────────────────────────────────────────────────────────────
+bool gateMoving() { return gate == G_OPENING || gate == G_CLOSING; }
+void sendGate() { char b[24]; snprintf(b, sizeof b, "GST,%s,%u", GATE_NAME[gate], gateLocked); sendLine(b); }
+void gateSet(GateState next) {
+  if (next == gate) return;
+  gate = next; sendGate();
+  snprintf(lcdMsg, sizeof lcdMsg, "GATE %s%s", GATE_NAME[gate], gateLocked ? " L" : ""); lcdMsgLine = 1; lcdMsgUntil = millis() + 3000;
+  Serial.print(F("# gate ")); Serial.println(GATE_NAME[gate]);
+}
+void servoDrive(uint16_t us) {
+  if (!gateServo.attached()) gateServo.attach(PIN_SERVO, 1000, 2000);
+  gateServo.writeMicroseconds(us); gateReleaseAt = 0;
+}
+// Neutral for a few pulses, then no pulses at all (released in gateUpdate).
+void servoStop() { if (gateServo.attached()) { gateServo.writeMicroseconds(SERVO_STOP_US); gateReleaseAt = millis() + GATE_STOP_MS; } }
+void gateStartClose() {
+  gateMoveStart = gatePhaseStart = millis();
+  gateHoming = gate != G_OPEN; gateSeating = gateHoming;             // unknown position: only the slow seat
+  servoDrive(gateHoming ? SERVO_SEAT_US : SERVO_CLOSE_US);
+  gateSet(G_CLOSING); beep(1);
+}
+// Returns nullptr when accepted (including "already there"), otherwise an error code for the ACK.
+const char *gateCommand(const char *action) {
+  if (!strcmp(action, "STOP")) { bool was = gateMoving(); servoStop(); if (was) gateSet(G_UNKNOWN); return nullptr; }
+  if (!strcmp(action, "LOCK")) { gateLocked = true; sendGate(); return nullptr; }
+  if (!strcmp(action, "UNLOCK")) { gateLocked = false; sendGate(); return nullptr; }
+  if (!strcmp(action, "OPEN")) {
+    if (gateLocked) return "LOCKED";
+    if (gate == G_OPEN || gate == G_OPENING) return nullptr;         // duplicate: never restart a move
+    if (gate == G_CLOSING) return "BUSY";
+    if (gate != G_CLOSED) return "HOME";                              // unknown position: CLOSE first
+    gateMoveStart = gatePhaseStart = millis(); servoDrive(SERVO_OPEN_US); gateSet(G_OPENING); beep(1);
+    return nullptr;
+  }
+  if (!strcmp(action, "CLOSE")) {
+    if (gate == G_CLOSED || gate == G_CLOSING) return nullptr;       // already down: do not push into the floor
+    if (gate == G_OPENING) return "BUSY";
+    gateStartClose();
+    return nullptr;
+  }
+  return "UNKNOWN";
+}
+void gateUpdate() {
+  uint32_t now = millis();
+  if (gateReleaseAt && (int32_t)(now - gateReleaseAt) >= 0) { gateServo.detach(); digitalWrite(PIN_SERVO, LOW); gateReleaseAt = 0; }
+  if (!gateMoving()) return;
+  if (now - gateMoveStart > GATE_MAX_MS) { servoStop(); gateSet(G_FAULT); sendEvent("GATEFAULT", 1); beep(3); return; }
+  uint32_t phase = now - gatePhaseStart;
+  if (gate == G_OPENING && phase >= GATE_OPEN_MS) { servoStop(); gateSet(G_OPEN); }
+  else if (gate == G_CLOSING && !gateSeating && phase >= GATE_CLOSE_MS) { gateSeating = true; gatePhaseStart = now; servoDrive(SERVO_SEAT_US); }
+  else if (gate == G_CLOSING && gateSeating && phase >= (gateHoming ? GATE_HOME_MS : GATE_SEAT_MS)) { servoStop(); gateSet(G_CLOSED); }
+}
+
 // ── ESP32 link ───────────────────────────────────────────────────────────────────────────────────────────────────
 bool linkOk() { return lastEspMs && millis() - lastEspMs < LINK_TIMEOUT_MS; }
 void sendLine(const char *body) {                       // body without '$' and '*CS'
@@ -238,8 +318,8 @@ void handleLine(char *line) {
     staged[idx].maxC10 = atoi(f[4]); staged[idx].rpm = atoi(f[5]); stagedCount = cnt; stagedMask |= 1 << idx;
     return;
   }
-  if (!strcmp(t, "GET")) { lastSeq = 0; ack(seq, nullptr); sendCur(); sendSlots(); return; }   // ESP32 restarted
-  if (seq && seq == lastSeq && cs == lastCs) { ack(seq, nullptr); return; }                    // resend: do not re-apply
+  if (!strcmp(t, "GET")) { lastSeq = 0; ack(seq, nullptr); sendCur(); sendSlots(); sendGate(); return; }   // ESP32 restarted
+  if (seq && seq == lastSeq && cs == lastCs) { ack(seq, nullptr); if (!strcmp(t, "GAT")) sendGate(); return; }   // resend: do not re-apply
 
   const char *err = nullptr;
   if (!strcmp(t, "CFG") && n >= 9) {                                   // CFG,seq,mode,target,kp,ki,kd,pwm,nZones
@@ -260,6 +340,8 @@ void handleLine(char *line) {
     fanEnabled = atoi(f[2]) == 1; resetController(); ack(seq, nullptr); sendCur();
   } else if (!strcmp(t, "LCD") && n >= 4) {
     lcdMsgLine = atoi(f[2]) ? 1 : 0; strncpy(lcdMsg, f[3], 16); lcdMsg[16] = 0; lcdMsgUntil = millis() + 3000; ack(seq, nullptr);
+  } else if (!strcmp(t, "GAT") && n >= 3) {                          // GAT,seq,OPEN|CLOSE|STOP|LOCK|UNLOCK
+    err = gateCommand(f[2]); ack(seq, err); sendGate();
   } else if (!strcmp(t, "BEP") && n >= 3) {
     beep(atoi(f[2])); ack(seq, nullptr);
   } else { ack(seq, "UNKNOWN"); return; }
@@ -280,6 +362,7 @@ void printStatus() {
   Serial.print(F("# mode=")); Serial.print(cfg.mode); Serial.print(F(" target=")); Serial.print(cfg.target);
   Serial.print(F(" kp=")); Serial.print(cfg.kpU / 1e6, 6); Serial.print(F(" ki=")); Serial.print(cfg.kiU / 1e6, 6); Serial.print(F(" kd=")); Serial.print(cfg.kdU / 1e6, 6);
   Serial.print(F(" manual_pwm_pct=")); Serial.print(cfg.manualPwm / 2.55f, 0); Serial.print(F(" fan=")); Serial.print(fanEnabled); Serial.print(F(" esp_link=")); Serial.println(linkOk());
+  Serial.print(F("# gate=")); Serial.print(GATE_NAME[gate]); Serial.print(F(" locked=")); Serial.println(gateLocked);
   for (uint8_t i = 0; i < cfg.nZones; i++) { Serial.print(F("# zone ")); Serial.print(i + 1); Serial.print(F(": below ")); Serial.print(cfg.zones[i].maxC10 / 10.0f, 1); Serial.print(F(" C -> ")); Serial.println(cfg.zones[i].rpm); }
 }
 void handleUsb(char *line) {
@@ -297,7 +380,11 @@ void handleUsb(char *line) {
   else if (!strcmp(cmd, "log") && a) { logOn = atoi(a) == 1; change = false; if (logOn) printHeader(); }
   else if (!strcmp(cmd, "defaults")) next = DEFAULTS;
   else if (!strcmp(cmd, "status")) { printStatus(); return; }
-  else { Serial.println(F("# commands: mode auto|pid|manual, rpm N, kp X, ki X, kd X, pwm 0-100, zone I TEMP RPM, fan 0|1, log 0|1, status, defaults")); return; }
+  else if (!strcmp(cmd, "gate") && a) {
+    for (char *p = a; *p; p++) *p = toupper(*p);
+    const char *e = gateCommand(a); Serial.print(F("# gate ")); Serial.print(a); Serial.print(F(" -> ")); Serial.println(e ? e : "OK"); return;
+  }
+  else { Serial.println(F("# commands: mode auto|pid|manual, rpm N, kp X, ki X, kd X, pwm 0-100, zone I TEMP RPM, fan 0|1, gate open|close|stop|lock|unlock, log 0|1, status, defaults")); return; }
   if (!err && change) err = applyConfig(next, false);
   if (err) { Serial.print(F("# rejected: ")); Serial.println(err); return; }
   lastSeq = 0; printStatus(); sendCur();
@@ -399,6 +486,7 @@ void setup() {
   wdt_disable();
   Serial.begin(115200);
   pinMode(PIN_BUZZER, OUTPUT);
+  pinMode(PIN_SERVO, OUTPUT); digitalWrite(PIN_SERVO, LOW);           // no pulses until a command: the arm stays still
   for (uint8_t i = 0; i < 4; i++) pinMode(PIN_IR[i], INPUT_PULLUP);
   pinMode(PIN_TACH, INPUT);                                            // external 5.1 k pull-up
   attachInterrupt(digitalPinToInterrupt(PIN_TACH), onTach, FALLING);
@@ -412,7 +500,7 @@ void setup() {
   readSensors(); readSlots();
   Serial.println(F("# PARKSYNC Uno ready. Type help."));
   printStatus(); printHeader();
-  sendEvent("BOOT", 1); sendCur(); sendSlots();
+  sendEvent("BOOT", 1); sendCur(); sendSlots(); sendGate();
   lastMeasUs = micros();
   wdt_enable(WDTO_2S);
 }
@@ -422,17 +510,17 @@ void loop() {
   uint32_t now = millis();
   wdt_reset();
   pwmDither();
-  pollEsp(); pollUsb(); readSlots();
+  pollEsp(); pollUsb(); readSlots(); gateUpdate();
   if (now - tCtrl >= CONTROL_MS) {
     tCtrl = now - tCtrl > 2 * CONTROL_MS ? now : tCtrl + CONTROL_MS;   // fixed cadence, resync after a long stall
     uint32_t us = micros(); float dt = (us - tCtrlUs) / 1e6f; tCtrlUs = us;
     if (dt <= 0 || dt > 0.5f) dt = CONTROL_MS / 1000.0f;
     controlStep(dt);
     logRow();
-    if (now - tTel >= 1000) { tTel = now; sendTelemetry(); }          // send right after a step, so the next window is clean
+    if (now - tTel >= 1000 && !gateMoving()) { tTel = now; sendTelemetry(); }   // right after a step; paused while the arm moves
   }
-  if (now - tDht >= 2000) { tDht = now; readSensors(); }
-  if (now - tCur >= 5000) { tCur = now; sendCur(); sendSlots(); }
+  if (now - tDht >= 2000 && !gateMoving()) { tDht = now; readSensors(); }
+  if (now - tCur >= 5000 && !gateMoving()) { tCur = now; sendCur(); sendSlots(); sendGate(); }
   if (now - tLcd >= 500) { tLcd = now; updateLcd(); }
   updateBuzzer();
 }

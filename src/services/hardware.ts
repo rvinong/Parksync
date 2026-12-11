@@ -1,7 +1,7 @@
 import { isHardwareMode, supabase } from '../lib/supabase'
 import { defaultAutoZones } from '../data'
 import { demo, demoOps } from './demo'
-import type { ControllerConfig, DeviceStatus, HardwareCommand, TelemetryPoint } from '../types'
+import type { ControllerConfig, DeviceStatus, GateInfo, HardwareCommand, TelemetryPoint } from '../types'
 
 // Where IoT data comes from. 'live' = Supabase rows written by the ESP32 gateway. 'simulated' = the in-browser
 // controller model, used when there is no backend or VITE_PARKSYNC_MODE is not 'hardware'. Never mixed.
@@ -25,14 +25,14 @@ export const channel = (table: string, onChange: () => void) => {
   return () => { void client.removeChannel(ch) }
 }
 
-interface DeviceRow { device_id: DeviceStatus['deviceId']; last_seen_at: string | null; firmware_version: string | null; rssi: number | null; uptime_seconds: number | null; last_error: string | null; last_error_at: string | null }
+interface DeviceRow { device_id: DeviceStatus['deviceId']; last_seen_at: string | null; firmware_version: string | null; rssi: number | null; uptime_seconds: number | null; last_error: string | null; last_error_at: string | null; details: { gate?: GateInfo } | null }
 export async function fetchDevices(): Promise<DeviceStatus[]> {
-  if (hardwareSource === 'simulated' || !supabase) return [{ deviceId: 'esp32-gateway', lastSeenAt: null, firmwareVersion: null, rssi: null, uptimeSeconds: null, lastError: null, lastErrorAt: null }, { deviceId: 'arduino-uno', lastSeenAt: null, firmwareVersion: null, rssi: null, uptimeSeconds: null, lastError: null, lastErrorAt: null }]
-  const { data, error } = await supabase.from('device_status').select('device_id, last_seen_at, firmware_version, rssi, uptime_seconds, last_error, last_error_at')
+  if (hardwareSource === 'simulated' || !supabase) return [{ deviceId: 'esp32-gateway', lastSeenAt: null, firmwareVersion: null, rssi: null, uptimeSeconds: null, lastError: null, lastErrorAt: null }, { deviceId: 'arduino-uno', gate: demo.get().gate, lastSeenAt: null, firmwareVersion: null, rssi: null, uptimeSeconds: null, lastError: null, lastErrorAt: null }]
+  const { data, error } = await supabase.from('device_status').select('device_id, last_seen_at, firmware_version, rssi, uptime_seconds, last_error, last_error_at, details')
   if (error) throw new Error(error.message)
-  return (data as DeviceRow[]).map(d => ({ deviceId: d.device_id, lastSeenAt: d.last_seen_at, firmwareVersion: d.firmware_version, rssi: d.rssi, uptimeSeconds: d.uptime_seconds, lastError: d.last_error, lastErrorAt: d.last_error_at }))
+  return (data as DeviceRow[]).map(d => ({ deviceId: d.device_id, gate: d.details?.gate ?? null, lastSeenAt: d.last_seen_at, firmwareVersion: d.firmware_version, rssi: d.rssi, uptimeSeconds: d.uptime_seconds, lastError: d.last_error, lastErrorAt: d.last_error_at }))
 }
-export const subscribeToDevices = (fn: () => void) => hardwareSource === 'live' ? channel('device_status', fn) : () => undefined
+export const subscribeToDevices = (fn: () => void) => hardwareSource === 'live' ? channel('device_status', fn) : demo.subscribe(fn)
 
 interface CommandRow { id: number; command_type: string; payload: Record<string, unknown>; status: HardwareCommand['status']; created_at: string; acknowledged_at: string | null; error: string | null }
 export async function fetchCommands(options: { type?: string } = {}): Promise<HardwareCommand[]> {
@@ -48,7 +48,7 @@ export const subscribeToCommands = (fn: () => void) => hardwareSource === 'live'
 // Returns the queued command; callers must show it as pending until its status becomes ACKNOWLEDGED.
 export async function queueCommand(type: 'GATE' | 'SET_FAN', payload: Record<string, unknown>): Promise<HardwareCommand> {
   // The simulator applies a fan on/off only when it "acknowledges", mirroring the Arduino.
-  if (hardwareSource === 'simulated' || !supabase) return demoOps.queueCommand(type, payload, type === 'SET_FAN' ? () => demoOps.setFanEnabled(payload.enabled === true) : undefined)
+  if (hardwareSource === 'simulated' || !supabase) return demoOps.queueCommand(type, payload, type === 'SET_FAN' ? () => demoOps.setFanEnabled(payload.enabled === true) : () => demoOps.applyGate(String(payload.action)))
   const { data, error } = await supabase.rpc('queue_hardware_command', { p_command_type: type, p_payload: payload })
   if (error) throw new Error(error.message)
   const c = data as CommandRow

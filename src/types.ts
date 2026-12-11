@@ -52,8 +52,12 @@ export interface TelemetryPoint {
   fanStatus?: 'ON' | 'OFF' | 'FAULT'
 }
 
+// Barrier position as the Arduino reports it: the end of a calibrated timed move, not a sensed position.
+export type GateState = 'UNKNOWN' | 'CLOSED' | 'OPENING' | 'OPEN' | 'CLOSING' | 'FAULT'
+export interface GateInfo { state: GateState; locked: boolean; at: string | null }
 export interface DeviceStatus {
   deviceId: 'esp32-gateway' | 'arduino-uno'
+  gate?: GateInfo | null
   lastSeenAt: string | null
   firmwareVersion: string | null
   rssi: number | null
