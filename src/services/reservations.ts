@@ -77,6 +77,11 @@ export function subscribeToReservations(onChange: () => void) {
   const channel = client.channel(`parksync-reservations-${crypto.randomUUID()}`).on('postgres_changes', { event: '*', schema: 'public', table: 'reservations' }, onChange).subscribe()
   return () => { void client.removeChannel(channel) }
 }
+// Operator only (checked by the database). Permanent: the PIN stops working and the bay is released.
+export async function deleteReservation(id: string) {
+  const ok = !supabase ? demoOps.deleteReservation(id) : unwrap(await supabase.rpc('admin_delete_reservation', { p_reservation_id: id })) as boolean
+  if (!ok) throw new Error('That reservation no longer exists.')
+}
 export async function setReservationStatus(id: string, status: ReservationStatus) {
   if (!supabase) return demoOps.setReservationStatus(id, status)
   unwrap(await supabase.rpc('admin_set_reservation_status', { p_reservation_id: id, p_status: status }))

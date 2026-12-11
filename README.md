@@ -47,6 +47,7 @@ The service-role key and the hardware token never go in the frontend; they are E
    8. `supabase/migrations/20261211000200_phase1_drop_client_pin.sql` — **only after** the website from the same commit is live
    9. `supabase/migrations/20261211000300_gate_commands.sql` (barrier STOP command; gate commands expire after 20 s)
    10. `supabase/migrations/20261211000400_service_role_grants.sql` (table access for the hardware gateway role)
+   11. `supabase/migrations/20261211000500_admin_delete_reservation.sql` (operators can delete reservations)
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:

@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react'
-import { CalendarClock, Download, Search, X } from 'lucide-react'
+import { CalendarClock, Download, Search, Trash2, X } from 'lucide-react'
 import { useLiveData } from '../../hooks/useLiveData'
 import { downloadCsv } from '../../lib/csv'
 import { fmtDateTime, fmtDuration, RESERVATION_STATUS } from '../../lib/format'
-import { fetchReservations, friendlyError, setReservationStatus, subscribeToReservations } from '../../services/reservations'
+import { deleteReservation, fetchReservations, friendlyError, setReservationStatus, subscribeToReservations } from '../../services/reservations'
 import type { Reservation, ReservationStatus } from '../../types'
 import { Button, Card, ConfirmDialog, EmptyState, Field, Loading, Notice, PageHeader, ReservationBadge, Segmented } from '../../ui'
 import { notify } from '../../ui/toast'
@@ -37,6 +37,8 @@ export default function Reservations({ ctx }: { ctx: ConsoleContext }) {
   const [confirming, setConfirming] = useState<Action | null>(null)
   const [busy, setBusy] = useState<ReservationStatus | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<Reservation | null>(null)
+  const [removing, setRemoving] = useState(false)
   const detailRef = useRef<HTMLDivElement>(null)
 
   const rows = useMemo(() => {
@@ -66,6 +68,21 @@ export default function Reservations({ ctx }: { ctx: ConsoleContext }) {
       setActionError(message); setConfirming(null)
       notify(`Could not update ${selected.code}: ${message}`, 'error')
     } finally { setBusy(null) }
+  }
+
+  const remove = async () => {
+    if (!deleting) return
+    setRemoving(true); setActionError(null)
+    try {
+      await deleteReservation(deleting.id)
+      notify(`Reservation ${deleting.code} deleted.`, 'success')
+      setDeleting(null); setSelectedId(null)
+      void list.refresh()
+    } catch (reason) {
+      const message = friendlyError(reason)
+      setActionError(message); setDeleting(null)
+      notify(`Could not delete ${deleting.code}: ${message}`, 'error')
+    } finally { setRemoving(false) }
   }
 
   const exportCsv = () => downloadCsv(`parksync-reservations-${new Date().toISOString().slice(0, 10)}.csv`, rows.map(r => ({
@@ -129,6 +146,7 @@ export default function Reservations({ ctx }: { ctx: ConsoleContext }) {
                     ? <div className="ui-row">{actionsFor(selected).map(a => <Button key={a.status} size="sm" variant={a.variant} loading={busy === a.status} disabled={busy !== null && busy !== a.status}
                       onClick={() => a.confirm ? setConfirming(a) : void run(a)}>{a.label}</Button>)}</div>
                     : <p className="ui-muted" style={{ fontSize: 13 }}>This reservation is closed; no further status changes are possible.</p>}
+                  <div className="ui-row"><Button size="sm" variant="subtle" icon={<Trash2 size={14} />} disabled={busy !== null} onClick={() => setDeleting(selected)}>Delete reservation</Button></div>
                 </div>
               </Card>}
           </div>
@@ -137,5 +155,8 @@ export default function Reservations({ ctx }: { ctx: ConsoleContext }) {
 
     <ConfirmDialog open={confirming !== null} danger busy={busy !== null} title={confirming?.confirm?.title ?? ''} body={confirming?.confirm?.body ?? ''}
       confirmLabel={confirming?.label ?? 'Confirm'} onConfirm={() => { if (confirming) void run(confirming) }} onClose={() => { if (busy === null) setConfirming(null) }} />
+    <ConfirmDialog open={deleting !== null} danger busy={removing} title={`Delete ${deleting?.code ?? ''}?`}
+      body={deleting ? `The reservation for ${deleting.customer} on slot ${deleting.slotId} is removed permanently, its PIN stops working and the space's hold is released. This cannot be undone.` : ''}
+      confirmLabel="Delete" onConfirm={() => void remove()} onClose={() => { if (!removing) setDeleting(null) }} />
   </div>
 }

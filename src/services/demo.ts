@@ -86,6 +86,12 @@ export const demoOps = {
       log(s, `RESERVATION_${next}`, next === 'CANCELLED' ? 'WARNING' : 'INFO', `Operator set ${t.code} to ${next}`)
     })
   },
+  deleteReservation(id: string) {
+    const r = state.reservations.find(x => x.id === id)
+    if (!r) return false
+    commit(s => { s.reservations = s.reservations.filter(x => x.id !== id); release(s, r.slotId); log(s, 'RESERVATION_DELETED', 'WARNING', `Operator deleted reservation ${r.code} (${r.status})`) })
+    return true
+  },
   setSlotEnabled(code: string, enabled: boolean) {
     commit(s => { const slot = s.slots.find(x => x.code === code) ?? fail('SLOT_NOT_FOUND'); slot.enabled = enabled; slot.updated = new Date().toISOString(); log(s, enabled ? 'SLOT_ENABLED' : 'SLOT_MAINTENANCE', enabled ? 'INFO' : 'WARNING', `Slot ${code} ${enabled ? 're-enabled' : 'placed in maintenance'}`) })
   },
