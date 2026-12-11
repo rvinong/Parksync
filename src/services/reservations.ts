@@ -12,7 +12,10 @@ const MESSAGES: Record<string, string> = {
   RESERVATION_CONFLICT: 'That space is already booked for an overlapping time.',
   START_IN_PAST: 'Choose an arrival time that has not already passed.',
   INVALID_WINDOW: 'Bookings must end after they start and last at most 24 hours.',
-  PIN_COLLISION: 'Please try again — we could not issue a unique PIN.',
+  START_TOO_FAR: 'Bookings can start at most 7 days ahead.',
+  TOO_MANY_ACTIVE: 'You already have 2 active bookings. Cancel one or wait until it ends.',
+  RATE_LIMITED: 'Too many bookings from this connection. Please try again in an hour.',
+  PIN_UNAVAILABLE: 'Please try again — we could not issue a PIN.',
   NOT_AUTHENTICATED: 'Please sign in first.',
   NOT_AUTHORIZED: 'Your account is not allowed to do that.',
 }
@@ -23,25 +26,18 @@ export function friendlyError(reason: unknown) {
 }
 const unwrap = <T,>({ data, error }: { data: T; error: unknown }) => { if (error) throw new Error(friendlyError(error)); return data }
 
-// Crypto-random six-digit PIN, generated client-side and stored only as a hash server-side.
+// Demo mode only: with Supabase the database generates the PIN and stores only its keyed hash.
 export function newAccessCodes() {
   const n = crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000
   return { pin: String(n) }
 }
 
 export async function createReservation(input: ReservationInput, userId: string | null): Promise<Reservation> {
-  for (let attempt = 0; ; attempt++) {
-    const access = newAccessCodes()
-    try {
-      if (!supabase) return demoOps.createReservation(input, access, userId)
-      const data = unwrap(await supabase.rpc('create_reservation', { p_customer_name: input.customer, p_contact_number: input.contact, p_vehicle_plate: input.plate || null, p_parking_slot_code: input.slotId, p_reservation_date: input.start.slice(0, 10), p_start_time: input.start, p_end_time: input.end, p_pin: access.pin })) as { reservation: Row }
-      return { ...toReservation(data.reservation), contact: input.contact, access }
-    } catch (reason) {
-      // A PIN clash with another active booking is the only retryable failure.
-      if (attempt < 2 && String(reason instanceof Error ? reason.message : reason).includes('unique PIN')) continue
-      throw new Error(friendlyError(reason))
-    }
-  }
+  try {
+    if (!supabase) return demoOps.createReservation(input, newAccessCodes(), userId)
+    const data = unwrap(await supabase.rpc('create_reservation', { p_customer_name: input.customer, p_contact_number: input.contact, p_vehicle_plate: input.plate || null, p_parking_slot_code: input.slotId, p_reservation_date: input.start.slice(0, 10), p_start_time: input.start, p_end_time: input.end })) as { reservation: Row; pin: string }
+    return { ...toReservation(data.reservation), contact: input.contact, access: { pin: data.pin } }
+  } catch (reason) { throw new Error(friendlyError(reason)) }
 }
 
 export async function lookupReservation(code: string, pin: string): Promise<Reservation | null> {
@@ -57,11 +53,12 @@ export async function cancelMyReservation(id: string, userId: string) {
   if (!supabase) return demoOps.cancel(r => r.id === id && r.userId === userId, 'account holder')
   return unwrap(await supabase.rpc('cancel_my_reservation', { p_reservation_id: id })) as boolean
 }
-export async function reissueAccess(id: string, userId: string) {
-  const access = newAccessCodes()
-  const ok = !supabase ? demoOps.reissue(id, userId, access) : unwrap(await supabase.rpc('reissue_reservation_access', { p_reservation_id: id, p_pin: access.pin })) as boolean
-  if (!ok) throw new Error('A new PIN can only be issued for upcoming reservations on your account.')
-  return access
+export async function reissueAccess(id: string, userId: string): Promise<{ pin: string }> {
+  const fail = () => new Error('A new PIN can only be issued for upcoming reservations on your account.')
+  if (!supabase) { const access = newAccessCodes(); if (!demoOps.reissue(id, userId, access)) throw fail(); return access }
+  const pin = unwrap(await supabase.rpc('reissue_reservation_access', { p_reservation_id: id })) as string | null
+  if (!pin) throw fail()
+  return { pin }
 }
 
 // RLS decides the rows: an operator receives every reservation, a customer only their own.

@@ -53,6 +53,8 @@ export const demoOps = {
     const start = new Date(input.start).getTime(), end = new Date(input.end).getTime()
     if (!(end > start) || end - start > 24 * 3600e3) fail('INVALID_WINDOW')
     if (start < Date.now() - 15 * 60e3) fail('START_IN_PAST')
+    if (start > Date.now() + 7 * 86400e3) fail('START_TOO_FAR')
+    if (state.reservations.filter(r => active(r) && (r.contact.trim().toLowerCase() === input.contact.trim().toLowerCase() || (userId && r.userId === userId))).length >= 2) fail('TOO_MANY_ACTIVE')
     const slot = state.slots.find(x => x.code === input.slotId)
     if (!slot || !slot.enabled || slot.occupancy !== 'AVAILABLE' || slot.hold) fail('PARKING_SLOT_UNAVAILABLE')
     const reservation: Reservation = { id: crypto.randomUUID(), code: `PS-${Math.random().toString(16).slice(2, 7).toUpperCase()}`, customer: input.customer, contact: input.contact, plate: input.plate || null, slotId: input.slotId, start: input.start, end: input.end, status: 'CONFIRMED', createdAt: new Date().toISOString(), userId, access }

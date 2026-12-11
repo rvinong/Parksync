@@ -43,6 +43,8 @@ The service-role key and the hardware token never go in the frontend; they are E
    4. `supabase/migrations/20261204000100_telemetry_humidity.sql` (DHT11 humidity)
    5. `supabase/migrations/20261204000200_fan_rpm_range_and_gain_precision.sql` (500–18000 rpm, gains to 6 decimals)
    6. `supabase/migrations/20261205000100_pin_only_access.sql` (entry by PIN only)
+   7. `supabase/migrations/20261211000100_phase1_reservation_security.sql` (server-generated PIN, expiry, booking limits, keypad lockout)
+   8. `supabase/migrations/20261211000200_phase1_drop_client_pin.sql` — **only after** the website from the same commit is live
 
    The third migration is additive (no rows or columns removed). It fixes `create_reservation` (its INSERT had 10 values for 8 columns, so every booking failed), adds grants (the anon role could not read `parking_slots`), customer ownership of reservations, profiles, device heartbeats, command acknowledgement/expiry, experiment results, and validated admin RPCs. It recreates `lookup_reservation` and `cancel_reservation` (new return types) and replaces the admin "all" policy on `hardware_commands` so commands can only be created through `queue_hardware_command`.
 2. Create an operator in **Authentication → Users**, then make them an admin:
@@ -60,7 +62,10 @@ The service-role key and the hardware token never go in the frontend; they are E
 ## Security model
 
 - Row Level Security on every table. Anonymous visitors can read slot availability only.
-- Customers read only their own reservations (`user_id = auth.uid()`); PINs are stored as SHA-256 hashes and are not readable through the API.
+- Customers read only their own reservations (`user_id = auth.uid()`). The database generates each six-digit PIN and stores only an HMAC-SHA256 of it, keyed by a pepper in the `private` schema, which the API cannot reach.
+- Booking limits: start at most 7 days ahead, 2 active bookings per email or account, 3 new bookings per client IP per hour.
+- Bookings end on their own: a no-show becomes EXPIRED and a check-in COMPLETED when the window ends (pg_cron every minute, and on every booking and PIN check).
+- The entrance keypad locks for up to 10 minutes after 5 wrong PINs in 10 minutes.
 - Guests reach a booking with code + PIN via `lookup_reservation` / `cancel_reservation`.
 - Operator actions (`admin_set_reservation_status`, `admin_set_slot_enabled`, `queue_hardware_command`, `apply_controller_config`) check `is_admin()` server-side, validate input ranges, and write `system_logs`. Hiding buttons is not the security boundary.
 - Gateway-only functions (`ingest_slot_reading`, `verify_reservation_access`) are executable by the service role only.

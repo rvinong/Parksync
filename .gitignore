@@ -8,3 +8,6 @@ supabase/functions/.env
 
 # ESP32 Wi-Fi password and hardware token
 firmware/**/secrets.h
+
+# Supabase CLI local state
+supabase/.temp/

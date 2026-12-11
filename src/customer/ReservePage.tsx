@@ -15,6 +15,7 @@ const STEPS = ['Space', 'Time', 'Details', 'Review'] as const
 type Hours = '1' | '2' | '4' | '8'
 const DURATIONS: readonly (readonly [Hours, string])[] = [['1', '1 h'], ['2', '2 h'], ['4', '4 h'], ['8', '8 h']]
 const GRACE_MS = 15 * 60e3
+const MAX_AHEAD_MS = 7 * 86400e3 // matches create_reservation
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -81,6 +82,7 @@ export default function ReservePage({ slots, ready, session, preselect }: { slot
   function validateTime() {
     if (!start || Number.isNaN(start.getTime()) || !end) return 'Choose an arrival date and time.'
     if (start.getTime() < Date.now() - GRACE_MS) return 'Choose an arrival time that has not already passed.'
+    if (start.getTime() > Date.now() + MAX_AHEAD_MS) return 'Bookings can start at most 7 days ahead.'
     if (end.getTime() - start.getTime() > 24 * 3600e3) return 'Bookings can last at most 24 hours.'
     return null
   }
@@ -171,7 +173,7 @@ export default function ReservePage({ slots, ready, session, preselect }: { slot
         {step === 1 && <div className="ui-stack">
           <div><p className="ps-kicker">Step 2 · Time · Space {slotId}</p><h3 className="cu-step-title">When will you arrive?</h3></div>
           <div className="ui-form-grid">
-            <Field label="Date">{id => <input id={id} type="date" required value={date} min={localDate(new Date())} onChange={e => { setArrival(a => ({ ...a, date: e.target.value })); setTimeError(null) }} />}</Field>
+            <Field label="Date">{id => <input id={id} type="date" required value={date} min={localDate(new Date())} max={localDate(new Date(Date.now() + MAX_AHEAD_MS))} onChange={e => { setArrival(a => ({ ...a, date: e.target.value })); setTimeError(null) }} />}</Field>
             <Field label="Arrival time" hint="A 15-minute grace period applies after this time.">{id => <input id={id} type="time" required step={300} value={time} onChange={e => { setArrival(a => ({ ...a, time: e.target.value })); setTimeError(null) }} />}</Field>
           </div>
           <div className="ui-field">

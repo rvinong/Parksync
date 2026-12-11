@@ -39,7 +39,7 @@ struct Command { long id; bool isFan, enabled; char mode; int target; long kpU, 
 struct Result { long id; char error[40]; };
 struct Report { char device[16]; char message[48]; };
 struct Pin { char digits[7]; };
-struct PinResult { bool online, granted; char slot[4]; };
+struct PinResult { bool online, granted, locked; char slot[4]; };
 enum TxKind : uint8_t { TX_QUIET, TX_REMOTE, TX_LOCAL };
 struct Tx { uint8_t kind, seq, n; long id; char lines[8][56]; };
 
@@ -222,6 +222,7 @@ void showPinResult() {
   if (xQueueReceive(qPinResult, &r, 0) != pdTRUE) return;
   if (!r.online) { lcdShow(1, "OFFLINE - RETRY"); buzz(2); }
   else if (r.granted) { char m[17]; snprintf(m, sizeof m, "ACCESS OK %s", r.slot); lcdShow(1, m); buzz(1); }
+  else if (r.locked) { lcdShow(1, "LOCKED - WAIT"); buzz(3); }
   else { lcdShow(1, "ACCESS DENIED"); buzz(2); }
 }
 
@@ -324,15 +325,15 @@ void netTask(void *) {
     if (up != wifiUp) { wifiUp = up; Serial.println(up ? "[wifi] connected" : "[wifi] disconnected"); }
     if (!up) {
       if (millis() - tRetry > 10000) { tRetry = millis(); WiFi.disconnect(); WiFi.begin(WIFI_SSID, WIFI_PASS); }
-      Pin p; if (xQueueReceive(qPin, &p, 0) == pdTRUE) { PinResult r{false, false, ""}; xQueueOverwrite(qPinResult, &r); }
+      Pin p; if (xQueueReceive(qPin, &p, 0) == pdTRUE) { PinResult r{false, false, false, ""}; xQueueOverwrite(qPinResult, &r); }
       continue;
     }
     Result res; if (xQueuePeek(qResult, &res, 0) == pdTRUE && acknowledge(res.id, res.error)) xQueueReceive(qResult, &res, 0);
     Pin p;
     if (xQueueReceive(qPin, &p, 0) == pdTRUE) {
       JsonDocument b, reply; b["action"] = "verify_access"; b["pin"] = p.digits;
-      PinResult r{false, false, ""}; r.online = ok2xx(gateway(b, &reply));
-      if (r.online) { r.granted = reply["granted"] == true; strlcpy(r.slot, reply["slot_code"] | "", sizeof r.slot); }
+      PinResult r{false, false, false, ""}; r.online = ok2xx(gateway(b, &reply));
+      if (r.online) { r.granted = reply["granted"] == true; r.locked = !strcmp(reply["reason"] | "", "LOCKED"); strlcpy(r.slot, reply["slot_code"] | "", sizeof r.slot); }
       xQueueOverwrite(qPinResult, &r);
     }
     Report rep; if (xQueueReceive(qReport, &rep, 0) == pdTRUE) { JsonDocument b; b["action"] = "report_error"; b["device_id"] = rep.device; b["error"] = rep.message; gateway(b); }
