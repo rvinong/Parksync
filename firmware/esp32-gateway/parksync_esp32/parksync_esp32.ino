@@ -386,7 +386,7 @@ void sendSlots() {
   int bits;
   if (xQueueReceive(qSlots, &bits, 0) != pdTRUE) return;
   JsonDocument b; b["action"] = "slot_reading"; JsonArray r = b["readings"].to<JsonArray>();
-  for (uint8_t i = 0; i < 4; i++) { JsonObject o = r.add<JsonObject>(); char code[4]; snprintf(code, sizeof code, "A%u", i + 1); o["slot_code"] = code; o["vehicle_detected"] = (bits >> i) & 1; }
+  for (uint8_t i = 0; i < 4; i++) { JsonObject o = r.add<JsonObject>(); char code[4]; snprintf(code, sizeof code, "A%u", i + 1); o["slot_code"] = code; o["vehicle_detected"] = ((bits >> i) & 1) != 0; }
   if (!ok2xx(gateway(b)) && !uxQueueMessagesWaiting(qSlots)) xQueueSend(qSlots, &bits, 0);
 }
 void netTask(void *) {
