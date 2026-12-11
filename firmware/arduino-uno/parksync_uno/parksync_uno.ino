@@ -5,13 +5,11 @@
 // Fan PF40281BX-D08U-S99: red = external +12 V, black = GND (common with Arduino), yellow = tach, blue = PWM.
 // Pins: D2 tach (INT0, external 5.1 k pull-up to 5 V, 2 pulses/rev) · D3 PWM via PN2222A (inverting), Timer2 ≈25 kHz
 //       A1 DHT11 · D9 active buzzer · D4–D7 IR sensors (slots A1–A4) · D10 RX / D11 TX to ESP32 @ 9600
-//       A4/A5 LCD 16x2 I2C · D8 SG90 360° barrier servo (external 5 V, common GND)
+//       D8 SG90 360° barrier servo (external 5 V, common GND)
 // USB serial 115200: live CSV log plus bench commands (type "help").
-// Libraries: LiquidCrystal I2C (Frank de Brabander), Servo (bundled with the Arduino IDE).
+// Library: Servo (bundled with the Arduino IDE).
 
-#include <Wire.h>
 #include <EEPROM.h>
-#include <LiquidCrystal_I2C.h>
 #include <SoftwareSerial.h>
 #include <Servo.h>
 #include <avr/wdt.h>
@@ -25,7 +23,6 @@
 #define PIN_DHT      A1
 const uint8_t PIN_IR[4] = {4, 5, 6, 7};
 
-#define LCD_ADDRESS     0x27          // try 0x3F if blank
 #define PWM_INVERTED    1             // PN2222A inverts: D3 HIGH pulls the fan's PWM wire LOW
 #define IR_ACTIVE_LOW   1
 #define PULSES_PER_REV  2
@@ -90,7 +87,6 @@ const Config DEFAULTS = {EEPROM_MAGIC, 'A', 12000, 1500, 50, 0, 0, 4, {{280, 800
 
 SoftwareSerial esp(PIN_ESP_RX, PIN_ESP_TX);
 Servo gateServo;
-LiquidCrystal_I2C lcd(LCD_ADDRESS, 16, 2);
 
 Config cfg;
 Zone staged[6]; uint8_t stagedCount = 0, stagedSeq = 0, stagedMask = 0;
@@ -106,7 +102,6 @@ int16_t target = 0;
 int16_t tempC10 = 0; uint8_t humidity = 0, dhtFails = DHT_FAIL_LIMIT; bool dhtOk = false;
 int8_t autoZone = -1; bool fanFault = false; uint32_t noTachSince = 0;
 uint8_t slotBits = 0, slotRaw = 0; uint32_t slotChangedAt = 0;
-char lcdMsg[17] = ""; uint8_t lcdMsgLine = 0; uint32_t lcdMsgUntil = 0;
 uint8_t beepPattern = 0; uint32_t beepStart = 0;
 char rx[64]; uint8_t rxLen = 0;
 char usb[40]; uint8_t usbLen = 0; bool logOn = true;
@@ -226,7 +221,6 @@ void sendGate() { char b[24]; snprintf(b, sizeof b, "GST,%s,%u", GATE_NAME[gate]
 void gateSet(GateState next) {
   if (next == gate) return;
   gate = next; sendGate();
-  snprintf(lcdMsg, sizeof lcdMsg, "GATE %s%s", GATE_NAME[gate], gateLocked ? " L" : ""); lcdMsgLine = 1; lcdMsgUntil = millis() + 3000;
   Serial.print(F("# gate ")); Serial.println(GATE_NAME[gate]);
 }
 void servoDrive(uint16_t us) {
@@ -338,8 +332,6 @@ void handleLine(char *line) {
     if (!err) { sendCur(); beep(1); }
   } else if (!strcmp(t, "FAN") && n >= 3) {
     fanEnabled = atoi(f[2]) == 1; resetController(); ack(seq, nullptr); sendCur();
-  } else if (!strcmp(t, "LCD") && n >= 4) {
-    lcdMsgLine = atoi(f[2]) ? 1 : 0; strncpy(lcdMsg, f[3], 16); lcdMsg[16] = 0; lcdMsgUntil = millis() + 3000; ack(seq, nullptr);
   } else if (!strcmp(t, "GAT") && n >= 3) {                          // GAT,seq,OPEN|CLOSE|STOP|LOCK|UNLOCK
     err = gateCommand(f[2]); ack(seq, err); sendGate();
   } else if (!strcmp(t, "BEP") && n >= 3) {
@@ -454,7 +446,7 @@ void controlStep(float dt) {
   }
 }
 
-// ── Buzzer, IR sensors, LCD ──────────────────────────────────────────────────────────────────────────────────────
+// ── Buzzer, IR sensors ──────────────────────────────────────────────────────────────────────────────────────
 void beep(uint8_t pattern) { beepPattern = pattern; beepStart = millis(); }
 void updateBuzzer() {                                                  // never tone(): it would take Timer2
   uint32_t t = millis() - beepStart; bool on = false;
@@ -470,18 +462,6 @@ void readSlots() {
   if (raw != slotRaw) { slotRaw = raw; slotChangedAt = millis(); }
   if (raw != slotBits && millis() - slotChangedAt > 200) { slotBits = raw; sendSlots(); }
 }
-void updateLcd() {
-  char l0[17], l1[17];
-  uint8_t pct = outPct > 99 ? 99 : (uint8_t)outPct;
-  snprintf(l0, sizeof l0, "%c %2d.%dC %2u%% %c%c%c%c", cfg.mode, tempC10 / 10, tempC10 % 10, humidity > 99 ? 99 : humidity,
-           slotBits & 1 ? 'X' : '-', slotBits & 2 ? 'X' : '-', slotBits & 4 ? 'X' : '-', slotBits & 8 ? 'X' : '-');
-  snprintf(l1, sizeof l1, "R%5d/%5d %2u%%", (int)rpmF, target, pct);
-  if (!dhtOk) snprintf(l0, sizeof l0, "%-16s", "DHT11 FAIL");
-  if (fanFault) snprintf(l1, sizeof l1, "%-16s", "FAN FAULT!");
-  if (millis() < lcdMsgUntil) { if (lcdMsgLine) snprintf(l1, sizeof l1, "%-16s", lcdMsg); else snprintf(l0, sizeof l0, "%-16s", lcdMsg); }
-  lcd.setCursor(0, 0); lcd.print(l0); lcd.setCursor(0, 1); lcd.print(l1);
-}
-
 void setup() {
   wdt_disable();
   Serial.begin(115200);
@@ -493,9 +473,6 @@ void setup() {
   loadConfig();
   pwmBegin();
   esp.begin(9600);
-  lcd.init(); lcd.backlight();
-  Wire.setWireTimeout(3000, true);                                     // a stuck I2C bus must not stall control
-  lcd.setCursor(0, 0); lcd.print(F("PARKSYNC"));
   delay(1200);                                                         // DHT11 power-up time (startup only)
   readSensors(); readSlots();
   Serial.println(F("# PARKSYNC Uno ready. Type help."));
@@ -506,7 +483,7 @@ void setup() {
 }
 
 void loop() {
-  static uint32_t tCtrl = 0, tCtrlUs = 0, tDht = 0, tTel = 0, tCur = 0, tLcd = 0;
+  static uint32_t tCtrl = 0, tCtrlUs = 0, tDht = 0, tTel = 0, tCur = 0;
   uint32_t now = millis();
   wdt_reset();
   pwmDither();
@@ -521,6 +498,5 @@ void loop() {
   }
   if (now - tDht >= 2000 && !gateMoving()) { tDht = now; readSensors(); }
   if (now - tCur >= 5000 && !gateMoving()) { tCur = now; sendCur(); sendSlots(); sendGate(); }
-  if (now - tLcd >= 500) { tLcd = now; updateLcd(); }
   updateBuzzer();
 }

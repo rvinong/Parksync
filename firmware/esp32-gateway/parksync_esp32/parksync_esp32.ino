@@ -87,7 +87,6 @@ Tx *newTx(uint8_t kind, long id) {
   t->kind = kind; t->id = id; t->seq = takeSeq(); t->n = 0; t->waitGate = 0;
   return t;
 }
-void lcdShow(uint8_t line, const char *text) { Tx *t = newTx(TX_QUIET, 0); if (t) snprintf(t->lines[t->n++], 56, "LCD,%u,%u,%.16s", t->seq, line, text); }
 void buzz(uint8_t pattern) { Tx *t = newTx(TX_QUIET, 0); if (t) snprintf(t->lines[t->n++], 56, "BEP,%u,%u", t->seq, pattern); }
 
 void finishTx(const char *error) {
@@ -101,10 +100,9 @@ void finishTx(const char *error) {
     Result r{id, ""}; strlcpy(r.error, error, sizeof r.error);
     xQueueSend(qResult, &r, 0);
     Serial.printf("[cmd] #%ld -> %s\n", id, error[0] ? error : "OK");
-  } else if (kind == TX_LOCAL) lcdShow(0, error[0] ? "LOCAL CHG FAILED" : "LOCAL CHANGE OK");
+  } else if (kind == TX_LOCAL) { if (error[0]) buzz(2); }          // the Uno beeps once itself when it applies it
   else if (kind == TX_GATE && error[0]) {
-    char m[17]; snprintf(m, sizeof m, "GATE %s", !strncmp(error, "arduino_rejected_", 17) ? error + 17 : "NO ACK");
-    lcdShow(1, m); buzz(2); autoClose.active = false;
+    Serial.printf("[gate] command failed: %s\n", error); buzz(2); autoClose.active = false;
   }
 }
 // Non-blocking transmit/ACK/retry. Lines are paced so the Uno's 64-byte SoftwareSerial buffer cannot overflow.
@@ -139,7 +137,7 @@ bool gateLocal(const char *action) {
   return true;
 }
 void takeCommand() {
-  if (txCount >= TX_SLOTS - 2) return;                         // leave room for LCD/keypad traffic
+  if (txCount >= TX_SLOTS - 2) return;                         // leave room for keypad traffic
   Command c;
   if (xQueueReceive(qCommand, &c, 0) != pdTRUE) return;
   Tx *t = newTx(TX_REMOTE, c.id);
@@ -231,31 +229,27 @@ char scanKeypad() {
   return 0;
 }
 void localConfig(char mode, int target, int pwm) {
-  if (!cur.known || txCount >= 3) { lcdShow(0, "NO CTRL STATE"); buzz(2); return; }
+  if (!cur.known || txCount >= 3) { buzz(2); return; }
   buildConfig(newTx(TX_LOCAL, 0), mode, target, cur.kpU, cur.kiU, cur.kdU, pwm, 0, nullptr, nullptr);
 }
 void handleKey(char k) {
   static char entry[8] = ""; static uint8_t len = 0; static bool setting = false;
   if (k >= '0' && k <= '9') {
     if (len < 6) { entry[len++] = k; entry[len] = 0; }
-    char shown[17];
-    if (setting) snprintf(shown, sizeof shown, "SET: %s", entry);
-    else { strcpy(shown, "PIN: "); for (uint8_t i = 0; i < len; i++) strcat(shown, "*"); }   // never echo PIN digits
-    lcdShow(1, shown);
-    return;
+    return;                                                    // PIN digits are never echoed or logged
   }
-  if (k == '*') lcdShow(1, "CLEARED");
-  else if (k == 'A' || k == 'B' || k == 'C') localConfig(k == 'A' ? 'A' : k == 'B' ? 'P' : 'M', cur.target, cur.pwm);
-  else if (k == 'D') { setting = true; len = 0; entry[0] = 0; lcdShow(1, cur.mode == 'M' ? "SET PWM % 0-100" : "SET RPM"); return; }
+  // '*' only clears the entry (done below)
+  if (k == 'A' || k == 'B' || k == 'C') localConfig(k == 'A' ? 'A' : k == 'B' ? 'P' : 'M', cur.target, cur.pwm);
+  else if (k == 'D') { setting = true; len = 0; entry[0] = 0; return; }
   else if (k == '#') {
     if (setting) {
       long v = atol(entry);
       if (cur.mode == 'M' && v <= 100 && len) localConfig('M', cur.target, (v * 255 + 50) / 100);
       else if (cur.mode == 'P' && v >= RPM_SET_MIN && v <= RPM_SET_MAX) localConfig('P', v, cur.pwm);
-      else { lcdShow(1, "OUT OF RANGE"); buzz(2); }
+      else buzz(2);                                            // out of range
     } else if (len == 6) {
-      Pin p; strlcpy(p.digits, entry, sizeof p.digits); xQueueOverwrite(qPin, &p); lcdShow(1, "CHECKING...");
-    } else { lcdShow(1, "PIN = 6 DIGITS"); buzz(2); }
+      Pin p; strlcpy(p.digits, entry, sizeof p.digits); xQueueOverwrite(qPin, &p);
+    } else buzz(2);                                            // PIN must be 6 digits
   }
   len = 0; entry[0] = 0; setting = false;
 }
@@ -278,21 +272,20 @@ void gateAwaitTick() {
 void showPinResult() {
   PinResult r;
   if (xQueueReceive(qPinResult, &r, 0) != pdTRUE) return;
-  if (!r.online) { lcdShow(1, "OFFLINE - RETRY"); buzz(2); }
+  if (!r.online) { Serial.println("[pin] offline"); buzz(2); }
   else if (r.granted) {
-    char m[17]; snprintf(m, sizeof m, "ACCESS OK %s", r.slot); lcdShow(0, m);
-    if (gateLocked) { lcdShow(1, "GATE LOCKED"); buzz(2); return; }
+    Serial.printf("[pin] granted %s\n", r.slot);              // the Uno beeps as the gate starts to move
+    if (gateLocked) { Serial.println("[pin] gate locked"); buzz(2); return; }
     // Unknown position (power-up, STOP, fault): seat the arm on the floor first, then lift it.
     bool ok = (gateState != G_UNKNOWN && gateState != G_FAULT) || gateLocal("CLOSE");
     ok = ok && gateLocal("OPEN");
-    if (!ok) { lcdShow(1, "GATE BUSY-RETRY"); buzz(2); return; }
+    if (!ok) { buzz(2); return; }
     autoClose.active = true; autoClose.slot = (r.slot[0] == 'A' && r.slot[1] >= '1' && r.slot[1] <= '4') ? r.slot[1] - '1' : -1;
     autoClose.requestedAt = millis(); autoClose.parkedAt = 0;
     autoClose.openedAt = gateState == G_OPEN ? millis() : 0;
     autoClose.wasOccupied = autoClose.slot >= 0 && ((slotBitsNow >> autoClose.slot) & 1);
   }
-  else if (r.locked) { lcdShow(1, "LOCKED - WAIT"); buzz(3); }
-  else { lcdShow(1, "ACCESS DENIED"); buzz(2); }
+  else { Serial.println(r.locked ? "[pin] locked, wait" : "[pin] denied"); buzz(2); }
 }
 
 // ═════════════════════════════════════════ Network side (netTask, core 0) ════════════════════════════════════════

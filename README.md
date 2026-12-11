@@ -74,7 +74,7 @@ The service-role key and the hardware token never go in the frontend; they are E
 
 ## Hardware architecture
 
-- **Arduino Uno** — four IR parking sensors, DHT11 temperature/humidity, fan PWM and tachometer, LCD, buzzer, SG90 360° barrier servo (timed moves, no limit switches), and the **PID loop (runs locally, keeps running offline)**.
+- **Arduino Uno** — four IR parking sensors, DHT11 temperature/humidity, fan PWM and tachometer, buzzer, SG90 360° barrier servo (timed moves, no limit switches), and the **PID loop (runs locally, keeps running offline)**.
 - **ESP32** — Wi-Fi gateway: UART link to the Arduino, HTTPS to the `hardware-gateway` Edge Function, 4×4 keypad (backend PIN check → barrier opens; local mode changes).
 - **Supabase** — storage, realtime, auth, audit log. The website never talks to the Arduino directly.
 

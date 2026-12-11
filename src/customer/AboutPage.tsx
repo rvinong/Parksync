@@ -3,7 +3,7 @@ import { Card, PageHeader } from '../ui'
 import '../styles/customer.css'
 
 const STACK: [string, string, string][] = [
-  ['Edge control', 'Arduino Uno', 'Reads the four IR parking sensors, measures temperature and humidity with a DHT11, shows status on its LCD and runs the local PID fan loop with tachometer feedback.'],
+  ['Edge control', 'Arduino Uno', 'Reads the four IR parking sensors, measures temperature and humidity with a DHT11, drives the entrance barrier and runs the local PID fan loop with tachometer feedback.'],
   ['Connectivity', 'ESP32', 'Wi-Fi gateway that relays telemetry up to the cloud and operator commands down to the controller.'],
   ['Cloud', 'Supabase', 'PostgreSQL for slots and reservations, Realtime for live updates, and Row Level Security deciding who can read or change what.'],
   ['Experience', 'Customer portal & operator console', 'Drivers find and reserve spaces; operators monitor the facility and act on it.'],
@@ -11,7 +11,7 @@ const STACK: [string, string, string][] = [
 
 const PRINCIPLES: [string, string][] = [
   ['Occupancy and reservations are tracked separately', 'A reservation holds a space; only the bay sensor marks it occupied. The map never confuses a booking with a parked car.'],
-  ['Local control keeps running', 'Ventilation, the LCD and the alarms run on the Arduino, so they keep working if the network drops.'],
+  ['Local control keeps running', 'Ventilation and the alarms run on the Arduino, so they keep working if the network drops.'],
   ['Tuning is measured, not guessed', 'PID gains are compared through recorded experiments — rise time, overshoot, settling time and steady-state error — rather than set by feel.'],
 ]
 

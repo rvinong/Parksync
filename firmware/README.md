@@ -4,7 +4,7 @@ Temperature-responsive ventilation, parking sensors and the entrance barrier for
 
 | Board | Sketch | Role |
 | --- | --- | --- |
-| Arduino Uno | `arduino-uno/parksync_uno/` | **Runs the PID loop.** DHT11, tachometer, fan PWM, IR sensors, LCD, buzzer, barrier servo. Works without the ESP32. |
+| Arduino Uno | `arduino-uno/parksync_uno/` | **Runs the PID loop.** DHT11, tachometer, fan PWM, IR sensors, buzzer, barrier servo. Works without the ESP32. |
 | ESP32-WROOM-32 | `esp32-gateway/parksync_esp32/` | Wi-Fi gateway between the Uno and the website; 4×4 keypad; asks the backend whether a PIN may open the barrier. Never computes PID output. |
 
 Path: Uno ⇄ UART ⇄ ESP32 → HTTPS → `hardware-gateway` Edge Function → Supabase → website.
@@ -22,7 +22,6 @@ Path: Uno ⇄ UART ⇄ ESP32 → HTTPS → `hardware-gateway` Edge Function → 
 | DHT11 data | Uno **A1** |
 | Active buzzer | Uno **D9** |
 | IR sensors A1–A4 | Uno **D4–D7** |
-| LCD 16×2 I2C | Uno **A4 (SDA) / A5 (SCL)** |
 | Uno **D11** (TX) → ESP32 **GPIO16** (RX2) | **Through a divider**: D11 — 1 kΩ — GPIO16 — 2 kΩ — GND |
 | ESP32 **GPIO17** (TX2) → Uno **D10** (RX) | Direct |
 | Keypad rows / columns | ESP32 GPIO13, 14, 18, 19 / GPIO21, 22, 23, 25 |
@@ -30,11 +29,11 @@ Path: Uno ⇄ UART ⇄ ESP32 → HTTPS → `hardware-gateway` Edge Function → 
 | Servo red | **External regulated 5 V** (never the Uno 5 V pin); 470–1000 µF across it, at the servo |
 | Servo brown/black | External 5 V GND, **joined to Arduino GND** |
 
-Pin map, Uno: D2 tach · D3 fan PWM · D4–D7 IR A1–A4 · D8 servo · D9 buzzer · D10 RX / D11 TX (ESP32) · A1 DHT11 · A4/A5 LCD. Free: D12, D13, A0, A2, A3. ESP32: GPIO13/14/18/19 rows · 21/22/23/25 columns · 16 RX2 / 17 TX2.
+Pin map, Uno: D2 tach · D3 fan PWM · D4–D7 IR A1–A4 · D8 servo · D9 buzzer · D10 RX / D11 TX (ESP32) · A1 DHT11. Free: D12, D13, A0, A2–A5. ESP32: GPIO13/14/18/19 rows · 21/22/23/25 columns · 16 RX2 / 17 TX2.
 
 Timers: Servo uses Timer1, the fan Timer2, `millis()` Timer0, the tach INT0 — no overlap. Servo disables `analogWrite` on D9/D10; neither uses it (buzzer is on/off, D10 is the UART). Never call `tone()`.
 
-Settings to check at the top of the Uno sketch: `LCD_ADDRESS` (0x27 or 0x3F), `PWM_INVERTED 1`, `IR_ACTIVE_LOW 1`, `PULSES_PER_REV 2`, `FF_RPM_AT_FULL`.
+Settings to check at the top of the Uno sketch: `PWM_INVERTED 1`, `IR_ACTIVE_LOW 1`, `PULSES_PER_REV 2`, `FF_RPM_AT_FULL`.
 
 ## 2. Controller
 
@@ -69,7 +68,7 @@ Units: `Kp` %/rpm, `Ki` %/(rpm·s), `Kd` %·s/rpm. The derivative uses the measu
 | --- | --- |
 | ≥ 40 °C | At least 80 % PWM in every mode |
 | DHT11 fails 3 reads | AUTO runs the top zone; MANUAL stays ≥ 60 %; no telemetry with the bad value is uploaded |
-| ≥ 30 % PWM and no tach pulses for 3 s | Fan FAULT: LCD, alarm beep, integrator frozen |
+| ≥ 30 % PWM and no tach pulses for 3 s | Fan FAULT: alarm beep, integrator frozen |
 | ESP32 silent > 10 s | AUTO and PID continue unchanged |
 | ESP32 silent > 30 s while MANUAL was set remotely | Reverts to AUTO |
 | Reboot | Settings restored from EEPROM; saved MANUAL boots as AUTO |
@@ -85,7 +84,7 @@ Units: `Kp` %/rpm, `Ki` %/(rpm·s), `Kd` %·s/rpm. The derivative uses the measu
 | | `CFG,seq,mode,target,kp,ki,kd,pwm,nZones` | Apply settings atomically; `nZones` 0 = keep zones |
 | | `FAN,seq,0/1` | Controller disable / enable |
 | | `GET,seq` | Ask for current settings (sent at ESP32 boot) |
-| | `LCD,seq,line,text` · `BEP,seq,pattern` | Keypad feedback |
+| | `BEP,seq,pattern` | Keypad feedback |
 | | `GAT,seq,OPEN\|CLOSE\|STOP\|LOCK\|UNLOCK` | Barrier command; the Uno answers `ACK` then `GST` |
 | | `PNG,0,wifi` | Keep-alive every 2 s (no ACK; paused while the arm moves) |
 | Uno → ESP32 | `TEL,mode,t10,hum,target,rpm,pwm255,error,fan,flags` | Every 1 s |
@@ -122,7 +121,7 @@ The arm rests on the floor when closed and has no stop when open. The Uno cannot
 
 Use the Uno USB console (115200, newline) with the ESP32 disconnected or idle. Values live at the top of `parksync_uno.ino`; re-upload after each change.
 
-1. **Supply.** Set the LM2596 (or 5 V supply) to 5.0 V with a meter before connecting the servo. If the Uno resets or the LCD flickers when the servo starts, the supply or its capacitor is too small.
+1. **Supply.** Set the LM2596 (or 5 V supply) to 5.0 V with a meter before connecting the servo. If the Uno resets when the servo starts, the supply or its capacitor is too small.
 2. **Neutral.** Temporarily set `SERVO_OPEN_US` to 1500 and run `gate close` then `gate open`: the arm must not creep. If it creeps, adjust `SERVO_STOP_US` (and the servo's trim potentiometer, if it has one) until it stays still; then restore `SERVO_OPEN_US`.
 3. **Direction.** Arm on the floor: `gate close` (homing) → `CLOSED`, then `gate open`. If the arm pushes down, swap `SERVO_OPEN_US` and `SERVO_CLOSE_US` (and set `SERVO_SEAT_US` on the lowering side, e.g. 1650 instead of 1350).
 4. **Open time.** Raise `GATE_OPEN_MS` in 100 ms steps until the arm stops just short of upright (there is no stop: stay short of over-travel).
@@ -134,7 +133,7 @@ Use the Uno USB console (115200, newline) with the ESP32 disconnected or idle. V
 
 1. Supabase SQL editor, in order: `20261204000100_telemetry_humidity.sql`, then `20261204000200_fan_rpm_range_and_gain_precision.sql`. (If you ever re-run `20261203000200`, re-run `20261204000200` after it.)
 2. Deploy (or redeploy) `supabase/functions/hardware-gateway/index.ts` as `hardware-gateway`, JWT verification off; secret `HARDWARE_INGEST_TOKEN`.
-3. Arduino IDE libraries: **LiquidCrystal I2C** (Frank de Brabander), **ArduinoJson** 7, **Servo** (bundled with the IDE; with arduino-cli: `arduino-cli lib install Servo`).
+3. Arduino IDE libraries: **ArduinoJson** 7, **Servo** (bundled with the IDE; with arduino-cli: `arduino-cli lib install Servo`).
 4. Uno: open `parksync_uno.ino`, board *Arduino Uno*, upload.
 5. ESP32: copy `secrets.example.h` to `secrets.h`, fill in Wi-Fi (2.4 GHz) and token; board *ESP32 Dev Module*; upload (hold BOOT if it stalls at `Connecting...`).
 6. Website: `VITE_PARKSYNC_MODE=hardware`, restart `npm run dev` (and redeploy Vercel once these changes are pushed).
@@ -217,7 +216,7 @@ Change one gain at a time, repeat the same step (8000 → 12000), and keep the l
 
 | Keys | Action |
 | --- | --- |
-| 6 digits, `#` | Reservation PIN check by the backend → `ACCESS OK A2` and the barrier opens / `ACCESS DENIED` / `LOCKED - WAIT` (5 wrong PINs) / `GATE LOCKED` / `OFFLINE - RETRY` |
+| 6 digits, `#` | Reservation PIN check by the backend. Granted: the barrier opens with one beep. Denied, locked out (5 wrong PINs), gate locked or offline: two beeps; the ESP32 Serial Monitor shows which (`[pin] …`) |
 | `*` | Clear |
 | `A` / `B` / `C` | AUTO / PID / MANUAL locally |
 | `D`, digits, `#` | Set rpm (PID) or PWM percent (MANUAL) |
@@ -226,7 +225,7 @@ Change one gain at a time, repeat the same step (8000 → 12000), and keep the l
 
 | # | Test | Pass when |
 | --- | --- | --- |
-| B1 | Power-up | LCD/USB show gate `UNKNOWN`; the arm does not move |
+| B1 | Power-up | USB `status` shows gate `UNKNOWN`; the arm does not move |
 | B2 | `gate open` before any close | Rejected: `HOME` |
 | B3 | `gate close` | Slow homing, `CLOSED`, no straining sound at the end |
 | B4 | `gate open` / `gate close` × 20 | Same open height each time; no creep while stopped |
@@ -234,12 +233,12 @@ Change one gain at a time, repeat the same step (8000 → 12000), and keep the l
 | B6 | `gate close` during opening | `BUSY`; the open completes |
 | B7 | `gate stop` mid-move | Stops at once, `UNKNOWN`; next `gate open` → `HOME` |
 | B8 | `gate lock`, `gate open` | `LOCKED`, no movement; `gate unlock` then works |
-| B9 | Fan and sensors during moves | rpm keeps regulating; IR changes still reach the website; LCD keeps updating |
+| B9 | Fan and sensors during moves | rpm keeps regulating; IR changes still reach the website |
 | B10 | Website Open / Close / Stop (console → Entrance) | Command Acknowledged after the move; barrier chip shows the state within a few seconds |
 | B11 | ESP32 offline, website Open | Command expires (20 s) or is refused `stale_command`; arm does not move later |
-| B12 | Keypad: valid PIN in window | `ACCESS OK`, gate opens; closes 5 s after the booked bay reports the car, or after 30 s |
-| B13 | Keypad: wrong PIN ×5 | `ACCESS DENIED`, then `LOCKED - WAIT`; no movement |
-| B14 | Keypad with Wi-Fi off | `OFFLINE - RETRY`; no movement |
+| B12 | Keypad: valid PIN in window | `[pin] granted`, one beep, gate opens; closes 5 s after the booked bay reports the car, or after 30 s |
+| B13 | Keypad: wrong PIN ×5 | Two beeps, `[pin] denied`, then `[pin] locked, wait`; no movement |
+| B14 | Keypad with Wi-Fi off | Two beeps, `[pin] offline`; no movement |
 | B15 | Unplug and replug the Uno mid-move | Arm stops; state `UNKNOWN`; keypad entry homes then opens |
 
 ## 9. Troubleshooting
@@ -251,7 +250,6 @@ Change one gain at a time, repeat the same step (8000 → 12000), and keep the l
 | rpm erratic | Shorten tach wire, keep it away from the PWM wire, check ground |
 | Fan speed falls as PWM rises | `PWM_INVERTED` |
 | Fan ignores PWM | Transistor orientation, base resistor, blue wire on collector |
-| LCD blank | Try address 0x3F; adjust contrast |
 | `DHT11 FAIL` | Data on A1, power, module pull-up |
 | Command `arduino_no_ack` / `arduino_offline` | D10/D11 ↔ GPIO17/16 crossed correctly, divider values, common ground |
 | `[gateway] -> 401` / `404` | Token mismatch / gateway not deployed |
